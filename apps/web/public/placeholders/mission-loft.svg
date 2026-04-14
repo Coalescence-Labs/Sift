@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3BC8B1" />
+      <stop offset="100%" stop-color="#FF6852" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="#2C2C2E" />
+  <rect x="70" y="70" width="1060" height="660" rx="22" fill="url(#g1)" opacity="0.35" />
+  <text x="100" y="690" fill="#FAF7F0" font-size="56" font-family="sans-serif">Mission Loft · Placeholder Image</text>
+</svg>

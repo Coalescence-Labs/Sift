@@ -1,0 +1,31 @@
+:root {
+  --base: #16181d;
+  --surface: #2c2c2e;
+  --surface-raised: #3a3a3c;
+  --text-primary: #faf7f0;
+  --text-secondary: #f5f1e8;
+  --accent-primary: #3bc8b1;
+  --accent-action: #ff6852;
+  --accent-alert: #c53a50;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --space-lg: 16px;
+    --space-xl: 24px;
+  }
+}

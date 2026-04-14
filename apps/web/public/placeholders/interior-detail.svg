@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <rect width="1200" height="800" fill="#2C2C2E" />
+  <circle cx="340" cy="320" r="180" fill="#3BC8B1" opacity="0.45" />
+  <circle cx="620" cy="380" r="220" fill="#FF6852" opacity="0.35" />
+  <circle cx="880" cy="300" r="160" fill="#C53A50" opacity="0.4" />
+  <text x="100" y="690" fill="#FAF7F0" font-size="56" font-family="sans-serif">Interior Detail · Placeholder Image</text>
+</svg>
