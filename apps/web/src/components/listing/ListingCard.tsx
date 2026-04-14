@@ -7,13 +7,15 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel";
+import { NoisyGradientPlaceholder } from "@/components/ui/NoisyGradientPlaceholder";
 
 type ListingCardProps = {
   listing: Listing;
 };
 
 export function ListingCard({ listing }: ListingCardProps) {
-  const images = listing.imageUrls.length > 0 ? listing.imageUrls : ["/placeholders/listing-fallback.svg"];
+  const images = listing.imageUrls;
+  const hasImages = images.length > 0;
 
   return (
     <article
@@ -27,37 +29,50 @@ export function ListingCard({ listing }: ListingCardProps) {
         overflow: "hidden",
       }}
     >
-      <Carousel opts={{ loop: images.length > 1 }}>
-        <CarouselContent>
-          {images.map((src, index) => (
-            <CarouselItem key={`${listing.id}-image-${index}`}>
-              <div
-                style={{
-                  position: "relative",
-                  width: "100%",
-                  height: "clamp(140px, 20vw, 200px)",
-                  background: "var(--surface-raised)",
-                  overflow: "hidden",
-                }}
-              >
-                <Image
-                  src={src}
-                  alt={`${listing.title} photo ${index + 1}`}
-                  fill
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 60vw, 520px"
-                  style={{ objectFit: "cover" }}
-                />
-              </div>
-            </CarouselItem>
-          ))}
-        </CarouselContent>
-        {images.length > 1 ? (
-          <>
-            <CarouselPrevious />
-            <CarouselNext />
-          </>
-        ) : null}
-      </Carousel>
+      {hasImages ? (
+        <Carousel opts={{ loop: images.length > 1 }}>
+          <CarouselContent>
+            {images.map((src, index) => (
+              <CarouselItem key={`${listing.id}-image-${index}`}>
+                <div
+                  style={{
+                    position: "relative",
+                    width: "100%",
+                    height: "clamp(140px, 20vw, 200px)",
+                    background: "var(--surface-raised)",
+                    overflow: "hidden",
+                  }}
+                >
+                  <Image
+                    src={src}
+                    alt={`${listing.title} photo ${index + 1}`}
+                    fill
+                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 60vw, 520px"
+                    style={{ objectFit: "cover" }}
+                  />
+                </div>
+              </CarouselItem>
+            ))}
+          </CarouselContent>
+          {images.length > 1 ? (
+            <>
+              <CarouselPrevious />
+              <CarouselNext />
+            </>
+          ) : null}
+        </Carousel>
+      ) : (
+        <div
+          style={{
+            width: "100%",
+            height: "clamp(140px, 20vw, 200px)",
+            background: "var(--surface-raised)",
+            overflow: "hidden",
+          }}
+        >
+          <NoisyGradientPlaceholder ariaLabel={`${listing.title} placeholder image`} />
+        </div>
+      )}
 
       <div style={{ padding: "var(--space-sm)", display: "grid", gap: "var(--space-sm)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-sm)" }}>
