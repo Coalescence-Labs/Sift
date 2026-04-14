@@ -76,8 +76,24 @@ export function ListingCard({ listing }: ListingCardProps) {
 
       <div style={{ padding: "var(--space-sm)", display: "grid", gap: "var(--space-sm)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-sm)" }}>
-          <h3 style={{ fontSize: "var(--text-base)", fontWeight: 600 }}>{listing.title}</h3>
-          <span style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+          <h3
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: "var(--text-base)",
+              fontWeight: 600,
+              lineHeight: "var(--leading-tight)",
+              minHeight: "calc(var(--text-base) * 2.8)",
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical",
+              WebkitLineClamp: 2,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {listing.title}
+          </h3>
+          <span style={{ color: "var(--text-primary)", fontWeight: 600, whiteSpace: "nowrap" }}>
             ${listing.price.toLocaleString()}
           </span>
         </div>

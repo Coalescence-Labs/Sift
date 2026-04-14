@@ -42,7 +42,10 @@ a {
   background-position: 0 100%;
   background-repeat: no-repeat;
   background-size: 0% 1px;
-  transition: background-size 220ms ease;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: background-size 360ms ease, opacity 320ms ease, visibility 320ms ease;
 }
 
 .listing-source-link:hover,
@@ -53,6 +56,13 @@ a {
 .listing-card {
   transition: box-shadow 220ms ease, transform 220ms ease;
   will-change: transform;
+}
+
+.listing-card:hover .listing-source-link,
+.listing-card:focus-within .listing-source-link {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .listing-card:hover,
