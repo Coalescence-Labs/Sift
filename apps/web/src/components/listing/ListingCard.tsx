@@ -17,25 +17,34 @@ export function ListingCard({ listing }: ListingCardProps) {
 
   return (
     <article
+      className="listing-card"
       style={{
         background: "var(--surface)",
         border: "1px solid var(--surface-raised)",
         borderRadius: 16,
-        padding: "var(--space-md)",
+        width: "clamp(300px, 30vw, 400px)",
         display: "grid",
-        gap: "var(--space-sm)",
+        overflow: "hidden",
       }}
     >
       <Carousel opts={{ loop: images.length > 1 }}>
         <CarouselContent>
           {images.map((src, index) => (
             <CarouselItem key={`${listing.id}-image-${index}`}>
-              <div style={{ position: "relative", width: "100%", height: 220, background: "var(--surface-raised)" }}>
+              <div
+                style={{
+                  position: "relative",
+                  width: "100%",
+                  height: "clamp(140px, 20vw, 200px)",
+                  background: "var(--surface-raised)",
+                  overflow: "hidden",
+                }}
+              >
                 <Image
                   src={src}
                   alt={`${listing.title} photo ${index + 1}`}
                   fill
-                  sizes="(max-width: 768px) 100vw, 700px"
+                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 60vw, 520px"
                   style={{ objectFit: "cover" }}
                 />
               </div>
@@ -50,27 +59,74 @@ export function ListingCard({ listing }: ListingCardProps) {
         ) : null}
       </Carousel>
 
-      <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-sm)" }}>
-        <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 600 }}>{listing.title}</h3>
-        <span style={{ color: "var(--accent-primary)", fontWeight: 600 }}>
-          ${listing.price.toLocaleString()}
-        </span>
+      <div style={{ padding: "var(--space-sm)", display: "grid", gap: "var(--space-sm)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-sm)" }}>
+          <h3 style={{ fontSize: "var(--text-base)", fontWeight: 600 }}>{listing.title}</h3>
+          <span style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+            ${listing.price.toLocaleString()}
+          </span>
+        </div>
+        <p
+          style={{
+            color: "var(--text-secondary)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "var(--space-sm)",
+          }}
+        >
+          <span style={{ whiteSpace: "nowrap", fontWeight: 500 }}>{listing.neighborhood}</span>
+          <span
+            style={{
+              display: "flex",
+              gap: "calc( var(--space-xs))",
+              whiteSpace: "nowrap",
+              fontSize: "var(--text-sm)",
+            }}
+          >
+            <span>{listing.bedrooms} bed,</span>
+            <span>{listing.bathrooms} bath</span>
+          </span>
+        </p>
+        <p
+          style={{
+            color: "var(--text-secondary)",
+            fontSize: "var(--text-sm)",
+            display: "grid",
+            gap: 0,
+            lineHeight: "var(--leading-tight)",
+          }}
+        >
+          <span style={{ whiteSpace: "nowrap" }}>
+            <span style={{ fontWeight: 500 }}>Floor:</span>{" "}
+            <span style={{ opacity: 0.8 }}>{listing.flooringType ?? "Unknown"}</span>
+          </span>
+          <span style={{ whiteSpace: "nowrap" }}>
+            <span style={{ fontWeight: 500 }}>Light:</span>{" "}
+            <span style={{ opacity: 0.8 }}>{listing.lightingLevel ?? "Unknown"}</span>
+          </span>
+          <span style={{ whiteSpace: "nowrap" }}>
+            <span style={{ fontWeight: 500 }}>Laundry:</span>{" "}
+            <span style={{ opacity: 0.8 }}>
+              {listing.laundryOption ? listing.laundryOption.replaceAll("_", " ") : "Unknown"}
+            </span>
+          </span>
+        </p>
+        <a
+          className="listing-source-link"
+          href={listing.url}
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            color: "var(--accent-primary)",
+            fontSize: "var(--text-xs)",
+            fontWeight: "var(--font-weight-link-subtle)",
+            fontVariationSettings: "var(--font-variation-link-subtle)",
+          }}
+        >
+          View source listing
+        </a>
       </div>
-      <p style={{ color: "var(--text-secondary)" }}>
-        {listing.neighborhood} · {listing.bedrooms} bed · {listing.bathrooms} bath
-      </p>
-      <p style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
-        Flooring: {listing.flooringType ?? "Unknown"} · Lighting: {listing.lightingLevel ?? "Unknown"} · Laundry:{" "}
-        {listing.laundryOption ? listing.laundryOption.replace("_", " ") : "Unknown"}
-      </p>
-      <a
-        href={listing.url}
-        target="_blank"
-        rel="noreferrer"
-        style={{ color: "var(--accent-primary)", fontWeight: 500 }}
-      >
-        View source listing
-      </a>
     </article>
   );
 }

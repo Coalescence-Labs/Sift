@@ -34,6 +34,33 @@ a {
   text-decoration: none;
 }
 
+.listing-source-link {
+  display: inline-block;
+  justify-self: start;
+  width: fit-content;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 1px;
+  transition: background-size 220ms ease;
+}
+
+.listing-source-link:hover,
+.listing-source-link:focus-visible {
+  background-size: 100% 1px;
+}
+
+.listing-card {
+  transition: box-shadow 220ms ease, transform 220ms ease;
+  will-change: transform;
+}
+
+.listing-card:hover,
+.listing-card:focus-within {
+  box-shadow: var(--shadow-card-hover);
+  transform: scale(var(--scale-card-hover));
+}
+
 button,
 input,
 select {

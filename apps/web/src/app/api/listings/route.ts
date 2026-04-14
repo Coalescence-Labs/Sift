@@ -6,25 +6,31 @@ import { NextRequest, NextResponse } from "next/server";
 
 const memoryStore = new InMemoryMastraStore();
 
+function getOptionalParam(params: URLSearchParams, key: string): string | undefined {
+  const value = params.get(key);
+  if (value === null || value.trim() === "") return undefined;
+  return value;
+}
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;
   const userId = params.get("userId") ?? "guest";
-  const freeText = params.get("q") ?? "";
+  const freeText = getOptionalParam(params, "q") ?? "";
   const nlp = queryToFilters(freeText);
 
   const parsed = listingQuerySchema.safeParse({
     q: freeText || undefined,
-    minPrice: params.get("minPrice") ?? nlp.minPrice,
-    maxPrice: params.get("maxPrice") ?? nlp.maxPrice,
-    minBeds: params.get("minBeds") ?? nlp.minBeds,
-    maxBeds: params.get("maxBeds"),
-    minBaths: params.get("minBaths") ?? nlp.minBaths,
-    maxBaths: params.get("maxBaths"),
-    minSqft: params.get("minSqft"),
-    maxSqft: params.get("maxSqft"),
-    laundryOption: params.get("laundryOption"),
-    flooringType: params.get("flooringType") ?? nlp.flooringType,
-    lightingLevel: params.get("lightingLevel") ?? nlp.lightingLevel,
+    minPrice: getOptionalParam(params, "minPrice") ?? nlp.minPrice,
+    maxPrice: getOptionalParam(params, "maxPrice") ?? nlp.maxPrice,
+    minBeds: getOptionalParam(params, "minBeds") ?? nlp.minBeds,
+    maxBeds: getOptionalParam(params, "maxBeds"),
+    minBaths: getOptionalParam(params, "minBaths") ?? nlp.minBaths,
+    maxBaths: getOptionalParam(params, "maxBaths"),
+    minSqft: getOptionalParam(params, "minSqft"),
+    maxSqft: getOptionalParam(params, "maxSqft"),
+    laundryOption: getOptionalParam(params, "laundryOption"),
+    flooringType: getOptionalParam(params, "flooringType") ?? nlp.flooringType,
+    lightingLevel: getOptionalParam(params, "lightingLevel") ?? nlp.lightingLevel,
   });
 
   if (!parsed.success) {

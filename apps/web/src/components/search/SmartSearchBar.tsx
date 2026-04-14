@@ -1,15 +1,12 @@
 "use client";
 
-import { useState } from "react";
-
 type SmartSearchBarProps = {
-  defaultValue?: string;
+  value: string;
+  onChange: (value: string) => void;
   onSubmit: (value: string) => void;
 };
 
-export function SmartSearchBar({ defaultValue = "", onSubmit }: SmartSearchBarProps) {
-  const [value, setValue] = useState(defaultValue);
-
+export function SmartSearchBar({ value, onChange, onSubmit }: SmartSearchBarProps) {
   return (
     <form
       onSubmit={(event) => {
@@ -25,7 +22,7 @@ export function SmartSearchBar({ defaultValue = "", onSubmit }: SmartSearchBarPr
         <input
           id="smart-query"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => onChange(event.target.value)}
           placeholder="e.g. bright 2 bed in Mission under 4500 with hardwood"
           style={{
             width: "100%",

@@ -21,6 +21,14 @@
   --text-lg: 20px;
   --text-xl: 24px;
   --text-2xl: 32px;
+
+  --leading-tight: 1.4;
+
+  --font-weight-link-subtle: 380;
+  --font-variation-link-subtle: "slnt" -6, "FLAR" 40;
+
+  --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.2);
+  --scale-card-hover: 1.02;
 }
 
 @media (max-width: 768px) {

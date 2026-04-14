@@ -6,6 +6,7 @@ const commissioner = Commissioner({
   variable: "--font-commissioner",
   subsets: ["latin"],
   display: "swap",
+  axes: ["slnt", "FLAR"],
 });
 
 export const metadata: Metadata = {
