@@ -13,6 +13,19 @@ type ListingCardProps = {
   listing: Listing;
 };
 
+/** Below 10,000 uses grouped digits; 10,000+ uses compact k (e.g. 10k, 11.4k). */
+function formatListingSqft(sqft: number): string {
+  if (sqft < 10000) {
+    return sqft.toLocaleString();
+  }
+  const k = sqft / 1000;
+  const tenths = Math.round(k * 10);
+  if (tenths % 10 === 0) {
+    return `${tenths / 10}k`;
+  }
+  return `${(tenths / 10).toFixed(1)}k`;
+}
+
 export function ListingCard({ listing }: ListingCardProps) {
   const images = listing.imageUrls;
   const hasImages = images.length > 0;
@@ -97,6 +110,18 @@ export function ListingCard({ listing }: ListingCardProps) {
             ${listing.price.toLocaleString()}
           </span>
         </div>
+        {listing.address ? (
+          <p
+            style={{
+              color: "var(--text-secondary)",
+              fontSize: "var(--text-sm)",
+              lineHeight: "var(--leading-tight)",
+              margin: 0,
+            }}
+          >
+            {listing.address}
+          </p>
+        ) : null}
         <p
           style={{
             color: "var(--text-secondary)",
@@ -109,14 +134,13 @@ export function ListingCard({ listing }: ListingCardProps) {
           <span style={{ whiteSpace: "nowrap", fontWeight: 500 }}>{listing.neighborhood}</span>
           <span
             style={{
-              display: "flex",
-              gap: "calc( var(--space-xs))",
               whiteSpace: "nowrap",
               fontSize: "var(--text-sm)",
+              textAlign: "right",
             }}
           >
-            <span>{listing.bedrooms} bed,</span>
-            <span>{listing.bathrooms} bath</span>
+            {listing.bedrooms} bed, {listing.bathrooms} bath
+            {listing.sqft != null ? ` · ${formatListingSqft(listing.sqft)} sq ft` : ""}
           </span>
         </p>
         <p

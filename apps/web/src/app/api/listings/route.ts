@@ -1,10 +1,11 @@
 import { queryToFilters, InMemoryMastraStore, rankWithMemory } from "@sift/ai";
-import { filterListings, listingQuerySchema, rankListings } from "@sift/core";
-import { sfMockListings } from "@sift/data";
+import { filterListings, listingQuerySchema, rankListings, sortListingsByMode } from "@sift/core";
+import { MockAdapter, ListingsProvider } from "@sift/data";
 import { incrementMetric, logInfo } from "@sift/observability";
 import { NextRequest, NextResponse } from "next/server";
 
 const memoryStore = new InMemoryMastraStore();
+const provider = new ListingsProvider([new MockAdapter()]);
 
 function getOptionalParam(params: URLSearchParams, key: string): string | undefined {
   const value = params.get(key);
@@ -31,6 +32,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     laundryOption: getOptionalParam(params, "laundryOption"),
     flooringType: getOptionalParam(params, "flooringType") ?? nlp.flooringType,
     lightingLevel: getOptionalParam(params, "lightingLevel") ?? nlp.lightingLevel,
+    sort: getOptionalParam(params, "sort"),
+    originLat: getOptionalParam(params, "originLat"),
+    originLng: getOptionalParam(params, "originLng"),
   });
 
   if (!parsed.success) {
@@ -41,9 +45,35 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   incrementMetric("api.listings.request");
+
+  const ctx = { requestId: crypto.randomUUID(), nowIso: new Date().toISOString(), userId };
+  const listings = await provider.getListingsForApi(
+    {
+      q: parsed.data.q,
+      minPrice: parsed.data.minPrice,
+      maxPrice: parsed.data.maxPrice,
+      minBeds: parsed.data.minBeds,
+      minBaths: parsed.data.minBaths,
+      minSqft: parsed.data.minSqft,
+      maxSqft: parsed.data.maxSqft,
+      laundryOption: parsed.data.laundryOption,
+    },
+    ctx,
+  );
+
   const memory = await memoryStore.get(userId);
-  const filtered = filterListings(sfMockListings, parsed.data);
+  const filtered = filterListings(listings, parsed.data);
   const ranked = rankWithMemory(rankListings(filtered), memory);
+  const sortMode = parsed.data.sort;
+  const origin =
+    sortMode === "distance"
+      ? {
+          latitude: parsed.data.originLat ?? 37.7749,
+          longitude: parsed.data.originLng ?? -122.4194,
+        }
+      : undefined;
+  const ordered =
+    sortMode === "recommended" ? ranked : sortListingsByMode(ranked, sortMode, origin);
 
   await memoryStore.upsert({
     userId,
@@ -57,12 +87,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   logInfo("api.listings.response", {
     userId,
     query: parsed.data,
-    count: ranked.length,
+    count: ordered.length,
+    sort: sortMode,
+    adapters: provider.getAdapterIds(),
   });
 
   return NextResponse.json({
     filtersApplied: parsed.data,
-    count: ranked.length,
-    listings: ranked,
+    count: ordered.length,
+    listings: ordered,
   });
 }

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import type { Listing } from "@sift/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { BrowseSortControls } from "@/components/browse/BrowseSortControls";
 import { MockMapPanel } from "@/components/browse/MockMapPanel";
 import { ExpandableChoiceFilter } from "@/components/filters/ExpandableChoiceFilter";
 import { RangeSliderFilter } from "@/components/filters/RangeSliderFilter";
@@ -46,6 +47,9 @@ const SQFT_MIN_BOUND = 200;
 const SQFT_MAX_BOUND = 5000;
 const SQFT_STEP = 25;
 
+const DEFAULT_ORIGIN_LAT = "37.7749";
+const DEFAULT_ORIGIN_LNG = "-122.4194";
+
 function getParam(searchParams: URLSearchParams, key: string): string {
   return searchParams.get(key) ?? "";
 }
@@ -61,6 +65,8 @@ function BrowsePageClient() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [highlightedListingId, setHighlightedListingId] = useState<string | null>(null);
+  const [originDraftLat, setOriginDraftLat] = useState("");
+  const [originDraftLng, setOriginDraftLng] = useState("");
 
   const filterState = useMemo(
     () => ({
@@ -73,6 +79,9 @@ function BrowsePageClient() {
       maxSqft: getParam(searchParams, "maxSqft"),
       laundryOption: getParam(searchParams, "laundryOption"),
       layout: (getParam(searchParams, "layout") === "map" ? "map" : "list") as LayoutMode,
+      sort: getParam(searchParams, "sort") || "recommended",
+      originLat: getParam(searchParams, "originLat"),
+      originLng: getParam(searchParams, "originLng"),
     }),
     [searchParams],
   );
@@ -80,6 +89,12 @@ function BrowsePageClient() {
   useEffect(() => {
     setQueryDraft(filterState.query);
   }, [filterState.query]);
+
+  useEffect(() => {
+    if (filterState.sort !== "distance") return;
+    setOriginDraftLat(filterState.originLat || DEFAULT_ORIGIN_LAT);
+    setOriginDraftLng(filterState.originLng || DEFAULT_ORIGIN_LNG);
+  }, [filterState.sort, filterState.originLat, filterState.originLng]);
 
   function replaceParams(updates: Record<string, string>): void {
     const next = new URLSearchParams(searchParams.toString());
@@ -95,6 +110,18 @@ function BrowsePageClient() {
 
     router.replace(`${pathname}${nextQuery ? `?${nextQuery}` : ""}`, { scroll: false });
   }
+
+  /** Drop redundant `sort=recommended` and unused origin params from the URL. */
+  useEffect(() => {
+    if (searchParams.get("sort") !== "recommended") return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("sort");
+    next.delete("originLat");
+    next.delete("originLng");
+    const nextQuery = next.toString();
+    if (nextQuery === searchParams.toString()) return;
+    router.replace(`${pathname}${nextQuery ? `?${nextQuery}` : ""}`, { scroll: false });
+  }, [searchParams, pathname, router]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -120,6 +147,11 @@ function BrowsePageClient() {
       if (filterState.minSqft) params.set("minSqft", filterState.minSqft);
       if (filterState.maxSqft) params.set("maxSqft", filterState.maxSqft);
       if (filterState.laundryOption) params.set("laundryOption", filterState.laundryOption);
+      if (filterState.sort !== "recommended") params.set("sort", filterState.sort);
+      if (filterState.sort === "distance") {
+        if (filterState.originLat) params.set("originLat", filterState.originLat);
+        if (filterState.originLng) params.set("originLng", filterState.originLng);
+      }
       params.set("userId", "demo-user");
 
       const response = await fetch(`/api/listings?${params.toString()}`, { signal: controller.signal });
@@ -157,6 +189,29 @@ function BrowsePageClient() {
     return `$${value.toLocaleString()}`;
   }
 
+  function applyOriginFromDraft(): void {
+    const lat = parseFloat(originDraftLat);
+    const lng = parseFloat(originDraftLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    replaceParams({ originLat: String(lat), originLng: String(lng) });
+  }
+
+  function onSortChange(value: string): void {
+    if (value === "recommended") {
+      replaceParams({ sort: "", originLat: "", originLng: "" });
+      return;
+    }
+    if (value === "distance") {
+      replaceParams({
+        sort: value,
+        originLat: filterState.originLat || DEFAULT_ORIGIN_LAT,
+        originLng: filterState.originLng || DEFAULT_ORIGIN_LNG,
+      });
+      return;
+    }
+    replaceParams({ sort: value, originLat: "", originLng: "" });
+  }
+
   return (
     <main style={{ width: "100%", padding: "var(--space-md)", display: "grid", gap: "var(--space-md)" }}>
       <section
@@ -169,110 +224,137 @@ function BrowsePageClient() {
           border: "1px solid var(--surface-raised)",
           borderRadius: 14,
           padding: "var(--space-sm)",
-          display: "grid",
-          gap: "var(--space-sm)",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-sm)" }}>
-          <SmartSearchBar
-            value={queryDraft}
-            onChange={setQueryDraft}
-            onSubmit={(value) => {
-              setQueryDraft(value);
-              replaceParams({ q: value });
-            }}
-          />
-          <div
-            style={{
-              display: "inline-flex",
-              border: "1px solid var(--surface-raised)",
-              borderRadius: 999,
-              overflow: "hidden",
-              alignSelf: "start",
-            }}
-          >
-            {(["list", "map"] as const).map((mode) => {
-              const selected = filterState.layout === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => replaceParams({ layout: mode })}
-                  style={{
-                    border: "none",
-                    background: selected ? "var(--accent-action)" : "var(--surface)",
-                    color: "var(--text-primary)",
-                    padding: "6px 10px",
-                    cursor: "pointer",
-                    fontSize: "var(--text-xs)",
-                    userSelect: "none",
-                  }}
-                >
-                  {mode === "list" ? "List" : "Map + List"}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         <div
           style={{
+            position: "relative",
             display: "grid",
-            gap: "var(--space-xs)",
-            gridTemplateColumns: "repeat(auto-fit, minmax(80px, 120px))",
-            justifyContent: "start",
+            gap: "var(--space-sm)",
+            paddingBottom: filterState.sort === "distance" ? 46 : 24,
           }}
         >
-          <ExpandableChoiceFilter
-            label="Beds"
-            value={filterState.minBeds}
-            onChange={(value) => replaceParams({ minBeds: value })}
-            options={bedOptions}
-            open={isOpen("beds")}
-            onOpenChange={(open) => toggleOpen("beds", open)}
-          />
-          <ExpandableChoiceFilter
-            label="Baths"
-            value={filterState.minBaths}
-            onChange={(value) => replaceParams({ minBaths: value })}
-            options={bathOptions}
-            open={isOpen("baths")}
-            onOpenChange={(open) => toggleOpen("baths", open)}
-          />
-          <RangeSliderFilter
-            label="Price"
-            minValue={filterState.minPrice}
-            maxValue={filterState.maxPrice}
-            onMinChange={(value) => replaceParams({ minPrice: value })}
-            onMaxChange={(value) => replaceParams({ maxPrice: value })}
-            minBound={PRICE_MIN_BOUND}
-            maxBound={PRICE_MAX_BOUND}
-            step={PRICE_STEP}
-            formatValue={formatPrice}
-            open={isOpen("price")}
-            onOpenChange={(open) => toggleOpen("price", open)}
-          />
-          <RangeSliderFilter
-            label="Sqft"
-            minValue={filterState.minSqft}
-            maxValue={filterState.maxSqft}
-            onMinChange={(value) => replaceParams({ minSqft: value })}
-            onMaxChange={(value) => replaceParams({ maxSqft: value })}
-            minBound={SQFT_MIN_BOUND}
-            maxBound={SQFT_MAX_BOUND}
-            step={SQFT_STEP}
-            formatValue={(value) => value.toString()}
-            open={isOpen("sqft")}
-            onOpenChange={(open) => toggleOpen("sqft", open)}
-          />
-          <ExpandableChoiceFilter
-            label="Laundry"
-            value={filterState.laundryOption}
-            onChange={(value) => replaceParams({ laundryOption: value })}
-            options={laundryOptions}
-            open={isOpen("laundry")}
-            onOpenChange={(open) => toggleOpen("laundry", open)}
-          />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-sm)" }}>
+            <SmartSearchBar
+              value={queryDraft}
+              onChange={setQueryDraft}
+              onSubmit={(value) => {
+                setQueryDraft(value);
+                replaceParams({ q: value });
+              }}
+            />
+            <div
+              style={{
+                display: "inline-flex",
+                border: "1px solid var(--surface-raised)",
+                borderRadius: 999,
+                overflow: "hidden",
+                alignSelf: "start",
+              }}
+            >
+              {(["list", "map"] as const).map((mode) => {
+                const selected = filterState.layout === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => replaceParams({ layout: mode })}
+                    style={{
+                      border: "none",
+                      background: selected ? "var(--accent-action)" : "var(--surface)",
+                      color: "var(--text-primary)",
+                      padding: "6px 10px",
+                      cursor: "pointer",
+                      fontSize: "var(--text-xs)",
+                      userSelect: "none",
+                    }}
+                  >
+                    {mode === "list" ? "List" : "Map + List"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gap: "var(--space-xs)",
+              gridTemplateColumns: "repeat(auto-fit, minmax(100px, 140px))",
+              justifyContent: "start",
+              paddingRight: "clamp(88px, 22vw, 168px)",
+            }}
+          >
+            <ExpandableChoiceFilter
+              label="Beds"
+              value={filterState.minBeds}
+              onChange={(value) => replaceParams({ minBeds: value })}
+              options={bedOptions}
+              open={isOpen("beds")}
+              onOpenChange={(open) => toggleOpen("beds", open)}
+            />
+            <ExpandableChoiceFilter
+              label="Baths"
+              value={filterState.minBaths}
+              onChange={(value) => replaceParams({ minBaths: value })}
+              options={bathOptions}
+              open={isOpen("baths")}
+              onOpenChange={(open) => toggleOpen("baths", open)}
+            />
+            <RangeSliderFilter
+              label="Price"
+              minValue={filterState.minPrice}
+              maxValue={filterState.maxPrice}
+              onMinChange={(value) => replaceParams({ minPrice: value })}
+              onMaxChange={(value) => replaceParams({ maxPrice: value })}
+              minBound={PRICE_MIN_BOUND}
+              maxBound={PRICE_MAX_BOUND}
+              step={PRICE_STEP}
+              formatValue={formatPrice}
+              open={isOpen("price")}
+              onOpenChange={(open) => toggleOpen("price", open)}
+            />
+            <RangeSliderFilter
+              label="Sqft"
+              minValue={filterState.minSqft}
+              maxValue={filterState.maxSqft}
+              onMinChange={(value) => replaceParams({ minSqft: value })}
+              onMaxChange={(value) => replaceParams({ maxSqft: value })}
+              minBound={SQFT_MIN_BOUND}
+              maxBound={SQFT_MAX_BOUND}
+              step={SQFT_STEP}
+              formatValue={(value) => value.toString()}
+              open={isOpen("sqft")}
+              onOpenChange={(open) => toggleOpen("sqft", open)}
+            />
+            <ExpandableChoiceFilter
+              label="Laundry"
+              value={filterState.laundryOption}
+              onChange={(value) => replaceParams({ laundryOption: value })}
+              options={laundryOptions}
+              open={isOpen("laundry")}
+              onOpenChange={(open) => toggleOpen("laundry", open)}
+            />
+          </div>
+
+          <div
+            style={{
+              position: "absolute",
+              right: 0,
+              bottom: 0,
+              zIndex: 25,
+            }}
+          >
+            <BrowseSortControls
+              sort={filterState.sort}
+              onSortChange={onSortChange}
+              originDraftLat={originDraftLat}
+              originDraftLng={originDraftLng}
+              onOriginDraftLatChange={setOriginDraftLat}
+              onOriginDraftLngChange={setOriginDraftLng}
+              onApplyOrigin={applyOriginFromDraft}
+            />
+          </div>
         </div>
       </section>
 

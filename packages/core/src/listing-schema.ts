@@ -1,10 +1,26 @@
 import { z } from "zod";
 
+export const listingSortModeSchema = z.enum([
+  "recommended",
+  "listed_newest",
+  "listed_oldest",
+  "price_asc",
+  "price_desc",
+  "sqft_asc",
+  "sqft_desc",
+  "bedrooms_asc",
+  "bedrooms_desc",
+  "distance",
+]);
+
+export type ListingSortMode = z.infer<typeof listingSortModeSchema>;
+
 export const listingSchema = z.object({
   id: z.string(),
   source: z.string(),
   title: z.string(),
   neighborhood: z.string(),
+  address: z.string().optional(),
   price: z.number().int().positive(),
   bedrooms: z.number().nonnegative(),
   bathrooms: z.number().nonnegative(),
@@ -16,6 +32,8 @@ export const listingSchema = z.object({
   listedAt: z.string(),
   url: z.string().url(),
   score: z.number().min(0).max(1).default(0.5),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
 });
 
 export type Listing = z.infer<typeof listingSchema>;
@@ -33,6 +51,9 @@ export const listingQuerySchema = z.object({
   laundryOption: z.enum(["in_unit", "on_site", "none"]).optional(),
   flooringType: z.string().optional(),
   lightingLevel: z.enum(["low", "medium", "high"]).optional(),
+  sort: listingSortModeSchema.default("recommended"),
+  originLat: z.coerce.number().min(-90).max(90).optional(),
+  originLng: z.coerce.number().min(-180).max(180).optional(),
 });
 
 export type ListingQuery = z.infer<typeof listingQuerySchema>;

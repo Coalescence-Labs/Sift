@@ -14,6 +14,8 @@ type ExpandableChoiceFilterProps = {
   options: ChoiceOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** When false, the clear ("Any") control is hidden and the value should always match an option. */
+  allowClear?: boolean;
 };
 
 export function ExpandableChoiceFilter({
@@ -23,9 +25,10 @@ export function ExpandableChoiceFilter({
   options,
   open,
   onOpenChange,
+  allowClear = true,
 }: ExpandableChoiceFilterProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const selectedLabel = options.find((option) => option.value === value)?.label ?? "Any";
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? (allowClear ? "Any" : options[0]?.label ?? "");
 
   useEffect(() => {
     if (!open) return;
@@ -90,22 +93,24 @@ export function ExpandableChoiceFilter({
             flexWrap: "wrap",
           }}
         >
-          <button
-            type="button"
-            onClick={() => onChange("")}
-            style={{
-              borderRadius: 999,
-              border: value === "" ? "1px solid var(--accent-primary)" : "1px solid var(--surface-raised)",
-              background:
-                value === "" ? "color-mix(in srgb, var(--accent-primary) 20%, var(--surface))" : "var(--surface)",
-              color: "var(--text-primary)",
-            padding: "4px 8px",
-            fontSize: "var(--text-xs)",
-              cursor: "pointer",
-            }}
-          >
-            Any
-          </button>
+          {allowClear ? (
+            <button
+              type="button"
+              onClick={() => onChange("")}
+              style={{
+                borderRadius: 999,
+                border: value === "" ? "1px solid var(--accent-primary)" : "1px solid var(--surface-raised)",
+                background:
+                  value === "" ? "color-mix(in srgb, var(--accent-primary) 20%, var(--surface))" : "var(--surface)",
+                color: "var(--text-primary)",
+                padding: "4px 8px",
+                fontSize: "var(--text-xs)",
+                cursor: "pointer",
+              }}
+            >
+              Any
+            </button>
+          ) : null}
           {options.map((option) => {
             const selected = value === option.value;
             return (

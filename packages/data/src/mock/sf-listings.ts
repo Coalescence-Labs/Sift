@@ -26,6 +26,17 @@ function listedAtIso(seed: number): string {
   return `2026-04-${String(day).padStart(2, "0")}T12:00:00Z`;
 }
 
+/** Stable pseudo-coordinates in the SF peninsula for distance sorting and future map use. */
+export function mockCoordinatesForListingId(id: string): { latitude: number; longitude: number } {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) >>> 0;
+  }
+  const latitude = 37.7 + (hash % 1200) / 10000;
+  const longitude = -122.52 + ((hash >> 11) % 2000) / 10000;
+  return { latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)) };
+}
+
 const TITLE_ADJECTIVES = [
   "Sunlit",
   "Bright",
@@ -55,6 +66,22 @@ const TITLE_TAILS = [
 ] as const;
 
 /** Reads like a real listing line — neighborhood comes from mock data (e.g. SoMa). */
+function mockStreetAddress(n: number): string {
+  const streets = [
+    "Valencia St",
+    "Mission St",
+    "Market St",
+    "Geary Blvd",
+    "Irving St",
+    "Divisadero St",
+    "Van Ness Ave",
+  ] as const;
+  const num = 200 + ((n * 97) % 2700);
+  const zip = 94102 + (n % 28);
+  const street = streets[n % streets.length];
+  return `${num} ${street}, San Francisco, CA ${zip}`;
+}
+
 function naturalListingTitle(n: number, neighborhood: string): string {
   const adj = TITLE_ADJECTIVES[n % TITLE_ADJECTIVES.length];
   const typ = TITLE_TYPES[(n + 2) % TITLE_TYPES.length];
@@ -81,6 +108,7 @@ function defaultGeneratedListing(n: number): Listing {
     source: "mock-open-data",
     title: naturalListingTitle(n, neighborhood),
     neighborhood,
+    address: mockStreetAddress(n),
     price: Math.floor(1650 + ((n * 173) % 3600)),
     bedrooms: 1 + (n % 4),
     bathrooms: [1, 1.5, 2, 2.5, 3][n % 5],
@@ -92,6 +120,7 @@ function defaultGeneratedListing(n: number): Listing {
     listedAt: listedAtIso(n),
     url: `https://example.com/listings/${id}`,
     score: Math.min(1, Math.max(0, Number((0.42 + (n % 11) / 25).toFixed(3)))),
+    ...mockCoordinatesForListingId(id),
   };
 }
 
@@ -320,6 +349,7 @@ const sfMockListingsCore: Listing[] = [
     source: "mock-open-data",
     title: "Sunlit Mission District Loft",
     neighborhood: "Mission",
+    address: "2841 Mission St, San Francisco, CA 94110",
     price: 3895,
     bedrooms: 2,
     bathrooms: 1.5,
@@ -331,12 +361,15 @@ const sfMockListingsCore: Listing[] = [
     listedAt: "2026-04-10T08:30:00Z",
     url: "https://example.com/listings/sf-001",
     score: 0.91,
+    latitude: 37.759864,
+    longitude: -122.414823,
   },
   {
     id: "sf-002",
     source: "mock-open-data",
     title: "Noe Valley Family Flat",
     neighborhood: "Noe Valley",
+    address: "3961 24th St, San Francisco, CA 94114",
     price: 4650,
     bedrooms: 3,
     bathrooms: 2,
@@ -348,12 +381,15 @@ const sfMockListingsCore: Listing[] = [
     listedAt: "2026-04-11T09:00:00Z",
     url: "https://example.com/listings/sf-002",
     score: 0.86,
+    latitude: 37.750242,
+    longitude: -122.433682,
   },
   {
     id: "sf-003",
     source: "mock-open-data",
     title: "SOMA Studio with Skyline Views",
     neighborhood: "SoMa",
+    address: "88 Howard St, San Francisco, CA 94105",
     price: 3150,
     bedrooms: 1,
     bathrooms: 1,
@@ -365,6 +401,8 @@ const sfMockListingsCore: Listing[] = [
     listedAt: "2026-04-12T13:15:00Z",
     url: "https://example.com/listings/sf-003",
     score: 0.78,
+    latitude: 37.789527,
+    longitude: -122.394194,
   },
 ];
 
