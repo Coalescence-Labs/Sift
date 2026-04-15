@@ -1,11 +1,19 @@
 import { queryToFilters, InMemoryMastraStore, rankWithMemory } from "@sift/ai";
-import { filterListings, listingQuerySchema, rankListings, sortListingsByMode } from "@sift/core";
+import {
+  filterListings,
+  listingQuerySchema,
+  rankListings,
+  sortListingsByMode,
+  validateLocationQueryWithTiming,
+} from "@sift/core";
 import { MockAdapter, ListingsProvider } from "@sift/data";
 import { incrementMetric, logInfo } from "@sift/observability";
 import { NextRequest, NextResponse } from "next/server";
+import { geocodeWithGoogleMaps, guessOriginFromListings } from "@/lib/locationOrigin";
 
 const memoryStore = new InMemoryMastraStore();
 const provider = new ListingsProvider([new MockAdapter()]);
+const DEFAULT_ORIGIN = { latitude: 37.7749, longitude: -122.4194 };
 
 function getOptionalParam(params: URLSearchParams, key: string): string | undefined {
   const value = params.get(key);
@@ -35,6 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     sort: getOptionalParam(params, "sort"),
     originLat: getOptionalParam(params, "originLat"),
     originLng: getOptionalParam(params, "originLng"),
+    originQuery: getOptionalParam(params, "originQuery"),
   });
 
   if (!parsed.success) {
@@ -65,13 +74,32 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const filtered = filterListings(listings, parsed.data);
   const ranked = rankWithMemory(rankListings(filtered), memory);
   const sortMode = parsed.data.sort;
-  const origin =
-    sortMode === "distance"
-      ? {
-          latitude: parsed.data.originLat ?? 37.7749,
-          longitude: parsed.data.originLng ?? -122.4194,
-        }
-      : undefined;
+  let origin = undefined as { latitude: number; longitude: number } | undefined;
+
+  if (sortMode === "distance") {
+    if (parsed.data.originLat !== undefined && parsed.data.originLng !== undefined) {
+      origin = { latitude: parsed.data.originLat, longitude: parsed.data.originLng };
+    } else if (parsed.data.originQuery) {
+      const validation = validateLocationQueryWithTiming(parsed.data.originQuery, 150);
+      if (!validation.ok) {
+        return NextResponse.json(
+          {
+            error: "Invalid distance location input",
+            details: { originQuery: validation.error, validationMs: validation.elapsedMs },
+          },
+          { status: 400 },
+        );
+      }
+
+      origin =
+        guessOriginFromListings(validation.normalized, listings) ??
+        (await geocodeWithGoogleMaps(validation.normalized)) ??
+        DEFAULT_ORIGIN;
+    } else {
+      origin = DEFAULT_ORIGIN;
+    }
+  }
+
   const ordered =
     sortMode === "recommended" ? ranked : sortListingsByMode(ranked, sortMode, origin);
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { locationQuerySchema } from "./location-query";
 
 export const listingSortModeSchema = z.enum([
   "recommended",
@@ -54,6 +55,7 @@ export const listingQuerySchema = z.object({
   sort: listingSortModeSchema.default("recommended"),
   originLat: z.coerce.number().min(-90).max(90).optional(),
   originLng: z.coerce.number().min(-180).max(180).optional(),
+  originQuery: locationQuerySchema.optional(),
 });
 
 export type ListingQuery = z.infer<typeof listingQuerySchema>;

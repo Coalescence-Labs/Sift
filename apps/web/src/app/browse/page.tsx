@@ -1,10 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { validateLocationQueryInput } from "@sift/core";
 import type { Listing } from "@sift/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { BrowseMapPanel } from "@/components/browse/BrowseMapPanel";
 import { BrowseSortControls } from "@/components/browse/BrowseSortControls";
-import { MockMapPanel } from "@/components/browse/MockMapPanel";
 import { ExpandableChoiceFilter } from "@/components/filters/ExpandableChoiceFilter";
 import { RangeSliderFilter } from "@/components/filters/RangeSliderFilter";
 import { ListingCard } from "@/components/listing/ListingCard";
@@ -47,8 +48,7 @@ const SQFT_MIN_BOUND = 200;
 const SQFT_MAX_BOUND = 5000;
 const SQFT_STEP = 25;
 
-const DEFAULT_ORIGIN_LAT = "37.7749";
-const DEFAULT_ORIGIN_LNG = "-122.4194";
+const DEFAULT_ORIGIN_QUERY = "San Francisco, CA";
 
 function getParam(searchParams: URLSearchParams, key: string): string {
   return searchParams.get(key) ?? "";
@@ -65,8 +65,8 @@ function BrowsePageClient() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [highlightedListingId, setHighlightedListingId] = useState<string | null>(null);
-  const [originDraftLat, setOriginDraftLat] = useState("");
-  const [originDraftLng, setOriginDraftLng] = useState("");
+  const [originDraftQuery, setOriginDraftQuery] = useState("");
+  const [originErrorMessage, setOriginErrorMessage] = useState<string | null>(null);
 
   const filterState = useMemo(
     () => ({
@@ -80,8 +80,7 @@ function BrowsePageClient() {
       laundryOption: getParam(searchParams, "laundryOption"),
       layout: (getParam(searchParams, "layout") === "map" ? "map" : "list") as LayoutMode,
       sort: getParam(searchParams, "sort") || "recommended",
-      originLat: getParam(searchParams, "originLat"),
-      originLng: getParam(searchParams, "originLng"),
+      originQuery: getParam(searchParams, "originQuery"),
     }),
     [searchParams],
   );
@@ -92,9 +91,9 @@ function BrowsePageClient() {
 
   useEffect(() => {
     if (filterState.sort !== "distance") return;
-    setOriginDraftLat(filterState.originLat || DEFAULT_ORIGIN_LAT);
-    setOriginDraftLng(filterState.originLng || DEFAULT_ORIGIN_LNG);
-  }, [filterState.sort, filterState.originLat, filterState.originLng]);
+    setOriginDraftQuery(filterState.originQuery || DEFAULT_ORIGIN_QUERY);
+    setOriginErrorMessage(null);
+  }, [filterState.sort, filterState.originQuery]);
 
   function replaceParams(updates: Record<string, string>): void {
     const next = new URLSearchParams(searchParams.toString());
@@ -116,8 +115,7 @@ function BrowsePageClient() {
     if (searchParams.get("sort") !== "recommended") return;
     const next = new URLSearchParams(searchParams.toString());
     next.delete("sort");
-    next.delete("originLat");
-    next.delete("originLng");
+    next.delete("originQuery");
     const nextQuery = next.toString();
     if (nextQuery === searchParams.toString()) return;
     router.replace(`${pathname}${nextQuery ? `?${nextQuery}` : ""}`, { scroll: false });
@@ -149,8 +147,7 @@ function BrowsePageClient() {
       if (filterState.laundryOption) params.set("laundryOption", filterState.laundryOption);
       if (filterState.sort !== "recommended") params.set("sort", filterState.sort);
       if (filterState.sort === "distance") {
-        if (filterState.originLat) params.set("originLat", filterState.originLat);
-        if (filterState.originLng) params.set("originLng", filterState.originLng);
+        if (filterState.originQuery) params.set("originQuery", filterState.originQuery);
       }
       params.set("userId", "demo-user");
 
@@ -190,26 +187,29 @@ function BrowsePageClient() {
   }
 
   function applyOriginFromDraft(): void {
-    const lat = parseFloat(originDraftLat);
-    const lng = parseFloat(originDraftLng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    replaceParams({ originLat: String(lat), originLng: String(lng) });
+    const validation = validateLocationQueryInput(originDraftQuery);
+    if (!validation.ok) {
+      setOriginErrorMessage(validation.error);
+      return;
+    }
+    setOriginErrorMessage(null);
+    setOriginDraftQuery(validation.normalized);
+    replaceParams({ originQuery: validation.normalized });
   }
 
   function onSortChange(value: string): void {
     if (value === "recommended") {
-      replaceParams({ sort: "", originLat: "", originLng: "" });
+      replaceParams({ sort: "", originQuery: "" });
       return;
     }
     if (value === "distance") {
       replaceParams({
         sort: value,
-        originLat: filterState.originLat || DEFAULT_ORIGIN_LAT,
-        originLng: filterState.originLng || DEFAULT_ORIGIN_LNG,
+        originQuery: filterState.originQuery || DEFAULT_ORIGIN_QUERY,
       });
       return;
     }
-    replaceParams({ sort: value, originLat: "", originLng: "" });
+    replaceParams({ sort: value, originQuery: "" });
   }
 
   return (
@@ -231,7 +231,7 @@ function BrowsePageClient() {
             position: "relative",
             display: "grid",
             gap: "var(--space-sm)",
-            paddingBottom: filterState.sort === "distance" ? 46 : 24,
+            paddingBottom: filterState.sort === "distance" ? 58 : 24,
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-sm)" }}>
@@ -348,11 +348,13 @@ function BrowsePageClient() {
             <BrowseSortControls
               sort={filterState.sort}
               onSortChange={onSortChange}
-              originDraftLat={originDraftLat}
-              originDraftLng={originDraftLng}
-              onOriginDraftLatChange={setOriginDraftLat}
-              onOriginDraftLngChange={setOriginDraftLng}
+              originDraftQuery={originDraftQuery}
+              onOriginDraftQueryChange={(value) => {
+                setOriginDraftQuery(value);
+                if (originErrorMessage) setOriginErrorMessage(null);
+              }}
               onApplyOrigin={applyOriginFromDraft}
+              originErrorMessage={originErrorMessage}
             />
           </div>
         </div>
@@ -369,7 +371,7 @@ function BrowsePageClient() {
       >
         {filterState.layout === "map" ? (
           <div style={{ opacity: 1, transition: "opacity 220ms ease" }}>
-            <MockMapPanel
+            <BrowseMapPanel
               listings={listings}
               highlightedListingId={highlightedListingId}
               onSelectListing={setHighlightedListingId}

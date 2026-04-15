@@ -23,21 +23,19 @@ const compactText = {
 type BrowseSortControlsProps = {
   sort: string;
   onSortChange: (value: string) => void;
-  originDraftLat: string;
-  originDraftLng: string;
-  onOriginDraftLatChange: (value: string) => void;
-  onOriginDraftLngChange: (value: string) => void;
+  originDraftQuery: string;
+  onOriginDraftQueryChange: (value: string) => void;
   onApplyOrigin: () => void;
+  originErrorMessage?: string | null;
 };
 
 export function BrowseSortControls({
   sort,
   onSortChange,
-  originDraftLat,
-  originDraftLng,
-  onOriginDraftLatChange,
-  onOriginDraftLngChange,
+  originDraftQuery,
+  onOriginDraftQueryChange,
   onApplyOrigin,
+  originErrorMessage,
 }: BrowseSortControlsProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -64,15 +62,92 @@ export function BrowseSortControls({
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-end",
-        gap: 3,
+        gap: 4,
       }}
     >
+      {sort === "distance" ? (
+        <div
+          style={{
+            alignSelf: "flex-end",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-end",
+            gap: 2,
+            maxWidth: "min(92vw, 320px)",
+            marginBottom: 2,
+          }}
+        >
+          <span
+            style={{
+              color: "var(--text-secondary)",
+              ...compactText,
+              userSelect: "none",
+              width: "100%",
+              textAlign: "right",
+            }}
+          >
+            Near
+          </span>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              alignItems: "center",
+              gap: 3,
+            }}
+          >
+            <input
+              aria-label="Distance origin location"
+              placeholder="Address, zip, cross street, or neighborhood"
+              value={originDraftQuery}
+              onChange={(event) => onOriginDraftQueryChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") onApplyOrigin();
+              }}
+              style={{
+                width: 210,
+                maxWidth: "100%",
+                borderRadius: 4,
+                border: "1px solid var(--surface-raised)",
+                background: "var(--surface)",
+                color: "var(--text-primary)",
+                padding: "2px 4px",
+                ...compactText,
+              }}
+            />
+            <button
+              type="button"
+              onClick={onApplyOrigin}
+              aria-label="Sort listings by distance from location"
+              style={{
+                borderRadius: 4,
+                border: "1px solid var(--surface-raised)",
+                background: "var(--surface-raised)",
+                color: "var(--text-primary)",
+                padding: "2px 6px",
+                cursor: "pointer",
+                ...compactText,
+              }}
+            >
+              Sort
+            </button>
+          </div>
+          {originErrorMessage ? (
+            <span style={{ color: "var(--accent-alert)", ...compactText, maxWidth: 210, textAlign: "right" }}>
+              {originErrorMessage}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       <div style={{ position: "relative" }}>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-haspopup="listbox"
+          aria-label={`Sort by: ${selectedLabel}`}
           style={{
             cursor: "pointer",
             borderRadius: 6,
@@ -81,7 +156,7 @@ export function BrowseSortControls({
             padding: "3px 8px",
             display: "inline-flex",
             alignItems: "center",
-            gap: 6,
+            gap: 4,
             textAlign: "left",
             color: "var(--text-primary)",
             ...compactText,
@@ -89,10 +164,9 @@ export function BrowseSortControls({
             whiteSpace: "nowrap",
           }}
         >
-          <span style={{ color: "var(--text-secondary)" }}>Sort</span>
           <span
             style={{
-              maxWidth: 140,
+              maxWidth: 160,
               overflow: "hidden",
               textOverflow: "ellipsis",
             }}
@@ -159,70 +233,6 @@ export function BrowseSortControls({
           </div>
         ) : null}
       </div>
-
-      {sort === "distance" ? (
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "flex-end",
-            alignItems: "center",
-            gap: 3,
-            maxWidth: 280,
-          }}
-        >
-          <span style={{ color: "var(--text-secondary)", ...compactText, userSelect: "none" }}>Near</span>
-          <input
-            aria-label="Origin latitude"
-            value={originDraftLat}
-            onChange={(event) => onOriginDraftLatChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") onApplyOrigin();
-            }}
-            style={{
-              width: 72,
-              borderRadius: 4,
-              border: "1px solid var(--surface-raised)",
-              background: "var(--surface)",
-              color: "var(--text-primary)",
-              padding: "2px 4px",
-              ...compactText,
-            }}
-          />
-          <input
-            aria-label="Origin longitude"
-            value={originDraftLng}
-            onChange={(event) => onOriginDraftLngChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") onApplyOrigin();
-            }}
-            style={{
-              width: 78,
-              borderRadius: 4,
-              border: "1px solid var(--surface-raised)",
-              background: "var(--surface)",
-              color: "var(--text-primary)",
-              padding: "2px 4px",
-              ...compactText,
-            }}
-          />
-          <button
-            type="button"
-            onClick={onApplyOrigin}
-            style={{
-              borderRadius: 4,
-              border: "1px solid var(--surface-raised)",
-              background: "var(--surface-raised)",
-              color: "var(--text-primary)",
-              padding: "2px 6px",
-              cursor: "pointer",
-              ...compactText,
-            }}
-          >
-            Apply
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }
