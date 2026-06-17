@@ -18,6 +18,10 @@ type ListingCardProps = {
   highlighted?: boolean;
   returnTo?: string;
   onSelect?: () => void;
+  imagePriority?: boolean;
+  inCompare?: boolean;
+  onToggleCompare?: (listingId: string) => void;
+  compareDisabled?: boolean;
 };
 
 function formatListingSqft(sqft: number): string {
@@ -28,7 +32,16 @@ function formatListingSqft(sqft: number): string {
   return `${(tenths / 10).toFixed(1)}k`;
 }
 
-export function ListingCard({ listing, highlighted = false, returnTo, onSelect }: ListingCardProps) {
+export function ListingCard({
+  listing,
+  highlighted = false,
+  returnTo,
+  onSelect,
+  imagePriority = false,
+  inCompare = false,
+  onToggleCompare,
+  compareDisabled = false,
+}: ListingCardProps) {
   const images = listing.imageUrls;
   const hasImages = images.length > 0;
   const [favorited, setFavorited] = useState(false);
@@ -57,6 +70,12 @@ export function ListingCard({ listing, highlighted = false, returnTo, onSelect }
       });
       setFavorited(true);
     }
+  }
+
+  function handleToggleCompare(event: React.MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    onToggleCompare?.(listing.id);
   }
 
   const detailHref = returnTo
@@ -101,6 +120,7 @@ export function ListingCard({ listing, highlighted = false, returnTo, onSelect }
                       alt={`${listing.title} photo ${index + 1}`}
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 60vw, 520px"
+                      priority={imagePriority && index === 0}
                       style={{ objectFit: "cover" }}
                     />
                   </div>
@@ -148,6 +168,27 @@ export function ListingCard({ listing, highlighted = false, returnTo, onSelect }
             </h3>
           </Link>
           <div style={{ display: "flex", alignItems: "start", gap: 6 }}>
+            {onToggleCompare ? (
+              <button
+                type="button"
+                aria-label={inCompare ? "Remove from compare" : "Add to compare"}
+                aria-pressed={inCompare}
+                data-testid="compare-toggle"
+                onClick={handleToggleCompare}
+                disabled={compareDisabled}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: inCompare ? "var(--accent-primary)" : "var(--text-secondary)",
+                  cursor: compareDisabled ? "not-allowed" : "pointer",
+                  fontSize: "var(--text-sm)",
+                  lineHeight: 1,
+                  opacity: compareDisabled ? 0.5 : 1,
+                }}
+              >
+                {inCompare ? "▣" : "▢"}
+              </button>
+            ) : null}
             <button
               type="button"
               aria-label={favorited ? "Remove favorite" : "Add favorite"}

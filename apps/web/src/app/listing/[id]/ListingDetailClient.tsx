@@ -1,32 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Listing } from "@sift/core";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-} from "@/components/ui/carousel";
-import { NoisyGradientPlaceholder } from "@/components/ui/NoisyGradientPlaceholder";
+import { ListingCommuteSection } from "@/components/listing/ListingCommuteSection";
+import { ListingComparePanel } from "@/components/listing/ListingComparePanel";
+import { ListingGallery } from "@/components/listing/ListingGallery";
+import { ListingMarketContext } from "@/components/listing/ListingMarketContext";
+import { MobileStickyCtaBar } from "@/components/listing/MobileStickyCtaBar";
+import { SimilarListingsSection } from "@/components/listing/SimilarListingsSection";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListingCardSkeleton } from "@/components/ui/Skeleton";
+import { useCompareShortlist } from "@/hooks/useCompareShortlist";
+import { parseCompareIdsParam } from "@/lib/compareShortlist";
 
 type PageProps = { params: Promise<{ id: string }> };
 
 export default function ListingDetailClient({ params }: PageProps) {
   const searchParams = useSearchParams();
   const returnTo = searchParams.get("returnTo") ?? "/browse";
+  const compareParamIds = parseCompareIdsParam(searchParams.get("compare"));
+  const { ids: compareIds, toggle: toggleCompare, isInCompare, canAddMore } = useCompareShortlist();
+
   const [listing, setListing] = useState<Listing | null>(null);
+  const [peerListings, setPeerListings] = useState<Listing[]>([]);
+  const [compareListings, setCompareListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [listingId, setListingId] = useState<string | null>(null);
   const [favorited, setFavorited] = useState(false);
+
+  const activeCompareIds = useMemo(() => {
+    const merged = compareParamIds.length >= 2 ? compareParamIds : compareIds;
+    if (!listingId) return merged;
+    if (!merged.includes(listingId)) return [...merged, listingId].slice(0, 4);
+    return merged;
+  }, [compareParamIds, compareIds, listingId]);
 
   useEffect(() => {
     void params.then((p) => setListingId(p.id));
@@ -58,6 +69,40 @@ export default function ListingDetailClient({ params }: PageProps) {
   }, [listingId]);
 
   useEffect(() => {
+    if (!listing) return;
+    const neighborhood = listing.neighborhood;
+    async function loadPeers() {
+      const res = await fetch(`/api/listings?q=${encodeURIComponent(neighborhood)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { listings: Listing[] };
+      setPeerListings(data.listings ?? []);
+    }
+    void loadPeers();
+  }, [listing]);
+
+  useEffect(() => {
+    if (activeCompareIds.length < 2) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear compare panel when shortlist shrinks
+      setCompareListings([]);
+      return;
+    }
+
+    async function loadCompareListings() {
+      const results = await Promise.all(
+        activeCompareIds.map(async (id) => {
+          const res = await fetch(`/api/listings/${id}`);
+          if (!res.ok) return null;
+          const data = (await res.json()) as { listing: Listing };
+          return data.listing;
+        }),
+      );
+      setCompareListings(results.filter((item): item is Listing => item !== null));
+    }
+
+    void loadCompareListings();
+  }, [activeCompareIds]);
+
+  useEffect(() => {
     if (!listingId) return;
     async function loadFav() {
       const res = await fetch("/api/favorites");
@@ -68,7 +113,7 @@ export default function ListingDetailClient({ params }: PageProps) {
     void loadFav();
   }, [listingId]);
 
-  async function toggleFavorite() {
+  const toggleFavorite = useCallback(async () => {
     if (!listingId) return;
     if (favorited) {
       await fetch(`/api/favorites?listingId=${encodeURIComponent(listingId)}`, { method: "DELETE" });
@@ -81,7 +126,12 @@ export default function ListingDetailClient({ params }: PageProps) {
       });
       setFavorited(true);
     }
-  }
+  }, [favorited, listingId]);
+
+  const handleToggleCompare = useCallback(() => {
+    if (!listingId) return;
+    toggleCompare(listingId);
+  }, [listingId, toggleCompare]);
 
   if (loading) {
     return (
@@ -102,10 +152,11 @@ export default function ListingDetailClient({ params }: PageProps) {
     );
   }
 
-  const images = listing.imageUrls;
+  const inCompare = listingId ? isInCompare(listingId) : false;
 
   return (
     <main
+      id="main-content"
       data-testid="listing-detail"
       style={{
         width: "min(960px, 100%)",
@@ -115,38 +166,34 @@ export default function ListingDetailClient({ params }: PageProps) {
         gap: "var(--space-lg)",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-sm)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
         <Link href={returnTo} style={{ color: "var(--accent-primary)", fontSize: "var(--text-sm)" }}>
           ← Back to results
         </Link>
-        <Button type="button" variant="secondary" onClick={() => void toggleFavorite()} data-testid="detail-favorite">
-          {favorited ? "♥ Favorited" : "♡ Add to favorites"}
-        </Button>
+        <div style={{ display: "flex", gap: "var(--space-sm)", flexWrap: "wrap" }}>
+          <Button
+            type="button"
+            variant={inCompare ? "primary" : "secondary"}
+            onClick={handleToggleCompare}
+            disabled={!inCompare && !canAddMore}
+            data-testid="detail-compare"
+            aria-label={inCompare ? "Remove from compare" : "Add to compare"}
+          >
+            {inCompare ? "In compare" : "Add to compare"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void toggleFavorite()}
+            aria-label={favorited ? "Remove from favorites" : "Add to favorites"}
+            data-testid="detail-favorite"
+          >
+            {favorited ? "♥ Favorited" : "♡ Add to favorites"}
+          </Button>
+        </div>
       </div>
 
-      {images.length > 0 ? (
-        <Carousel opts={{ loop: images.length > 1 }}>
-          <CarouselContent>
-            {images.map((src, index) => (
-              <CarouselItem key={`${listing.id}-${index}`}>
-                <div style={{ position: "relative", width: "100%", height: 360, borderRadius: 16, overflow: "hidden" }}>
-                  <Image src={src} alt={`${listing.title} ${index + 1}`} fill style={{ objectFit: "cover" }} />
-                </div>
-              </CarouselItem>
-            ))}
-          </CarouselContent>
-          {images.length > 1 ? (
-            <>
-              <CarouselPrevious />
-              <CarouselNext />
-            </>
-          ) : null}
-        </Carousel>
-      ) : (
-        <div style={{ height: 360, borderRadius: 16, overflow: "hidden" }}>
-          <NoisyGradientPlaceholder ariaLabel={`${listing.title} placeholder`} />
-        </div>
-      )}
+      <ListingGallery title={listing.title} images={listing.imageUrls} />
 
       <div style={{ display: "grid", gap: "var(--space-sm)" }}>
         <h1 style={{ fontSize: "var(--text-xl)", fontWeight: 600 }}>{listing.title}</h1>
@@ -156,6 +203,8 @@ export default function ListingDetailClient({ params }: PageProps) {
         </p>
         <p style={{ fontSize: "var(--text-lg)", fontWeight: 600 }}>${listing.price.toLocaleString()}/mo</p>
       </div>
+
+      <ListingMarketContext listing={listing} peers={peerListings} />
 
       <div
         style={{
@@ -187,6 +236,14 @@ export default function ListingDetailClient({ params }: PageProps) {
         ))}
       </div>
 
+      <ListingCommuteSection listing={listing} />
+
+      {compareListings.length >= 2 ? (
+        <ListingComparePanel listings={compareListings} returnTo={returnTo} />
+      ) : null}
+
+      <SimilarListingsSection listingId={listing.id} returnTo={returnTo} />
+
       <a
         href={listing.url}
         target="_blank"
@@ -195,6 +252,16 @@ export default function ListingDetailClient({ params }: PageProps) {
       >
         View source listing ({listing.source})
       </a>
+
+      <MobileStickyCtaBar
+        favorited={favorited}
+        inCompare={inCompare}
+        compareDisabled={!inCompare && !canAddMore}
+        sourceUrl={listing.url}
+        sourceLabel="Source"
+        onToggleFavorite={() => void toggleFavorite()}
+        onToggleCompare={handleToggleCompare}
+      />
     </main>
   );
 }

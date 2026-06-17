@@ -11,10 +11,12 @@ import { ExpandableChoiceFilter } from "@/components/filters/ExpandableChoiceFil
 import { FilterChips, buildFilterParamsFromSearchParams } from "@/components/filters/FilterChips";
 import { RangeSliderFilter } from "@/components/filters/RangeSliderFilter";
 import { ListingCard } from "@/components/listing/ListingCard";
+import { CompareTray } from "@/components/listing/CompareTray";
 import { SmartSearchBar } from "@/components/search/SmartSearchBar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListingCardSkeleton } from "@/components/ui/Skeleton";
+import { useCompareShortlist } from "@/hooks/useCompareShortlist";
 
 type ApiResponse = {
   count: number;
@@ -79,6 +81,8 @@ function BrowsePageClient() {
   const [originErrorMessage, setOriginErrorMessage] = useState<string | null>(null);
   const [parsedNeighborhoods, setParsedNeighborhoods] = useState<string[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const { ids: compareIds, toggle: toggleCompare, remove: removeCompare, isInCompare, canAddMore, clear: clearCompare } =
+    useCompareShortlist();
 
   const returnTo = `${pathname}?${searchParams.toString()}`;
 
@@ -469,7 +473,7 @@ function BrowsePageClient() {
             }}
           >
             {!loading
-              ? listings.map((listing) => (
+              ? listings.map((listing, listingIndex) => (
                   <div
                     key={listing.id}
                     ref={(el) => {
@@ -483,6 +487,10 @@ function BrowsePageClient() {
                       highlighted={highlightedListingId === listing.id}
                       returnTo={returnTo}
                       onSelect={() => setHighlightedListingId(listing.id)}
+                      imagePriority={listingIndex < 2}
+                      inCompare={isInCompare(listing.id)}
+                      onToggleCompare={toggleCompare}
+                      compareDisabled={!isInCompare(listing.id) && !canAddMore}
                     />
                   </div>
                 ))
@@ -490,6 +498,8 @@ function BrowsePageClient() {
           </div>
         </div>
       </section>
+
+      <CompareTray ids={compareIds} onRemove={removeCompare} onClear={clearCompare} />
     </main>
   );
 }
