@@ -28,6 +28,7 @@ export default defineConfig({
         "packages/observability/src/**/*.ts",
         "apps/web/src/app/api/**/*.ts",
         "apps/web/src/lib/**/*.ts",
+        "apps/web/src/middleware.ts",
         "apps/web/src/components/search/**/*.tsx",
         "apps/web/src/components/ui/Button.tsx",
         "apps/web/src/components/ui/Chip.tsx",

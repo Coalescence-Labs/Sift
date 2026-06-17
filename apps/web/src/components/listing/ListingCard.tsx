@@ -18,6 +18,7 @@ type ListingCardProps = {
   highlighted?: boolean;
   returnTo?: string;
   onSelect?: () => void;
+  imagePriority?: boolean;
 };
 
 function formatListingSqft(sqft: number): string {
@@ -28,7 +29,13 @@ function formatListingSqft(sqft: number): string {
   return `${(tenths / 10).toFixed(1)}k`;
 }
 
-export function ListingCard({ listing, highlighted = false, returnTo, onSelect }: ListingCardProps) {
+export function ListingCard({
+  listing,
+  highlighted = false,
+  returnTo,
+  onSelect,
+  imagePriority = false,
+}: ListingCardProps) {
   const images = listing.imageUrls;
   const hasImages = images.length > 0;
   const [favorited, setFavorited] = useState(false);
@@ -101,6 +108,7 @@ export function ListingCard({ listing, highlighted = false, returnTo, onSelect }
                       alt={`${listing.title} photo ${index + 1}`}
                       fill
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 60vw, 520px"
+                      priority={imagePriority && index === 0}
                       style={{ objectFit: "cover" }}
                     />
                   </div>

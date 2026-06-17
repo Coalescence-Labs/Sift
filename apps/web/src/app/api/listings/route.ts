@@ -6,8 +6,9 @@ import {
   sortListingsByMode,
   validateLocationQueryWithTiming,
 } from "@sift/core";
-import { incrementMetric, logInfo } from "@sift/observability";
+import { incrementMetric, logInfo, startTimer } from "@sift/observability";
 import { NextRequest, NextResponse } from "next/server";
+import { applyTimingHeaders, listingsCacheControl } from "@/lib/apiHelpers";
 import { geocodeWithGoogleMaps, guessOriginFromListings } from "@/lib/locationOrigin";
 import { getListingsRepo, getMemoryStore, initDb, isDbAvailable, getListingsFromProvider } from "@/lib/db";
 import { getOrCreateUserId } from "@/lib/session";
@@ -21,6 +22,9 @@ function getOptionalParam(params: URLSearchParams, key: string): string | undefi
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  const end = startTimer();
+  const respond = (response: NextResponse) => applyTimingHeaders(response, "api.listings", end());
+
   await initDb();
   const params = request.nextUrl.searchParams;
   const userId = (await getUserIdFromRequest(request)) ?? (await getOrCreateUserId());
@@ -57,9 +61,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const parsed = listingQuerySchema.safeParse(mergedFilters);
 
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid query parameters", details: parsed.error.flatten() },
-      { status: 400 },
+    logInfo("api.listings.invalid_query", { issues: parsed.error.flatten() });
+    return respond(
+      NextResponse.json(
+        { error: "Invalid query parameters", details: parsed.error.flatten() },
+        { status: 400 },
+      ),
     );
   }
 
@@ -99,12 +106,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     } else if (parsed.data.originQuery) {
       const validation = validateLocationQueryWithTiming(parsed.data.originQuery, 150);
       if (!validation.ok) {
-        return NextResponse.json(
-          {
-            error: "Invalid distance location input",
-            details: { originQuery: validation.error, validationMs: validation.elapsedMs },
-          },
-          { status: 400 },
+        return respond(
+          NextResponse.json(
+            {
+              error: "Invalid distance location input",
+              details: { originQuery: validation.error, validationMs: validation.elapsedMs },
+            },
+            { status: 400 },
+          ),
         );
       }
 
@@ -131,14 +140,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     await memoryStore.upsert(updatedMemory);
   }
 
+  const durationMs = end();
   logInfo("api.listings.response", {
     userId,
     query: parsed.data,
     count: ordered.length,
     sort: sortMode,
+    durationMs,
   });
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     filtersApplied: parsed.data,
     parsedQuery: {
       neighborhoods: parsedQuery.neighborhoods,
@@ -149,6 +160,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     count: ordered.length,
     listings: ordered,
   });
+  response.headers.set("Cache-Control", listingsCacheControl(sortMode));
+  return applyTimingHeaders(response, "api.listings", durationMs);
 }
 
 async function getUserIdFromRequest(request: NextRequest): Promise<string | null> {

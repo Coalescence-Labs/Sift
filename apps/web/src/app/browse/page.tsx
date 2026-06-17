@@ -15,6 +15,7 @@ import { SmartSearchBar } from "@/components/search/SmartSearchBar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListingCardSkeleton } from "@/components/ui/Skeleton";
+import { SEARCH_DEBOUNCE_MS } from "@/lib/apiHelpers";
 
 type ApiResponse = {
   count: number;
@@ -143,7 +144,7 @@ function BrowsePageClient() {
   useEffect(() => {
     const timeout = setTimeout(() => {
       replaceParams({ q: queryDraft });
-    }, 300);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timeout);
   }, [queryDraft, replaceParams]);
 
@@ -259,6 +260,7 @@ function BrowsePageClient() {
 
   return (
     <main
+      id="main-content"
       data-testid="browse-page"
       style={{ width: "100%", padding: "var(--space-md)", display: "grid", gap: "var(--space-md)" }}
     >
@@ -317,6 +319,8 @@ function BrowsePageClient() {
                     key={mode}
                     type="button"
                     data-testid={`layout-${mode}`}
+                    aria-label={mode === "list" ? "List layout" : "Map and list layout"}
+                    aria-pressed={selected}
                     onClick={() => replaceParams({ layout: mode })}
                     style={{
                       border: "none",
@@ -418,8 +422,13 @@ function BrowsePageClient() {
         </div>
       </section>
 
-      <div aria-live="polite" style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
-        {loading ? "Loading..." : `${listings.length} home${listings.length === 1 ? "" : "s"}`}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}
+      >
+        {loading ? "Loading listings..." : `${listings.length} home${listings.length === 1 ? "" : "s"} found`}
       </div>
 
       <section
@@ -469,7 +478,7 @@ function BrowsePageClient() {
             }}
           >
             {!loading
-              ? listings.map((listing) => (
+              ? listings.map((listing, listingIndex) => (
                   <div
                     key={listing.id}
                     ref={(el) => {
@@ -483,6 +492,7 @@ function BrowsePageClient() {
                       highlighted={highlightedListingId === listing.id}
                       returnTo={returnTo}
                       onSelect={() => setHighlightedListingId(listing.id)}
+                      imagePriority={listingIndex < 2}
                     />
                   </div>
                 ))

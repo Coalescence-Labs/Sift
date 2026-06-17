@@ -1,9 +1,10 @@
 import { learnFromListingInteraction } from "@sift/ai";
 import { z } from "zod";
+import { incrementMetric, logInfo, startTimer } from "@sift/observability";
 import { NextRequest, NextResponse } from "next/server";
+import { applyTimingHeaders } from "@/lib/apiHelpers";
 import { getListingsRepo, getMemoryStore, initDb } from "@/lib/db";
 import { getOrCreateUserId } from "@/lib/session";
-import { incrementMetric } from "@sift/observability";
 
 const eventSchema = z.discriminatedUnion("type", [
   z.object({
@@ -17,12 +18,18 @@ const eventSchema = z.discriminatedUnion("type", [
 ]);
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  const end = startTimer();
   await initDb();
   const userId = await getOrCreateUserId();
   const body = eventSchema.safeParse(await request.json());
 
   if (!body.success) {
-    return NextResponse.json({ error: "Invalid event", details: body.error.flatten() }, { status: 400 });
+    logInfo("api.events.invalid", { issues: body.error.flatten() });
+    return applyTimingHeaders(
+      NextResponse.json({ error: "Invalid event", details: body.error.flatten() }, { status: 400 }),
+      "api.events",
+      end(),
+    );
   }
 
   incrementMetric(`events.${body.data.type}`);
@@ -41,5 +48,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  return NextResponse.json({ ok: true });
+  logInfo("api.events.accepted", { type: body.data.type, userId });
+  return applyTimingHeaders(NextResponse.json({ ok: true }), "api.events", end());
 }

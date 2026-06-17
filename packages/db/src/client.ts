@@ -19,8 +19,9 @@ export function getDatabaseUrl(): string {
   return process.env.DATABASE_URL ?? "postgres://sift:sift@localhost:5432/sift";
 }
 
-function isBunRuntime(): boolean {
-  return typeof process !== "undefined" && "bun" in (process.versions ?? {});
+function canUsePglite(): boolean {
+  if (typeof process !== "undefined" && "bun" in (process.versions ?? {})) return true;
+  return process.env.VITEST === "true";
 }
 
 function isPgliteUrl(url: string): boolean {
@@ -38,7 +39,7 @@ async function initDbInternal(): Promise<DbInstance> {
   const url = getDatabaseUrl();
 
   if (isPgliteUrl(url)) {
-    if (!isBunRuntime()) {
+    if (!canUsePglite()) {
       throw new Error("PGlite is only supported in Bun scripts and tests");
     }
     pglite = new PGlite();

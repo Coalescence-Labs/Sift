@@ -7,3 +7,11 @@ export function incrementMetric(metric: string): void {
 export function getMetric(metric: string): number {
   return counters.get(metric) ?? 0;
 }
+
+export function getAllMetrics(): Record<string, number> {
+  return Object.fromEntries(counters.entries());
+}
+
+export function resetMetrics(): void {
+  counters.clear();
+}

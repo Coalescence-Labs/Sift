@@ -106,6 +106,7 @@ export default function ListingDetailClient({ params }: PageProps) {
 
   return (
     <main
+      id="main-content"
       data-testid="listing-detail"
       style={{
         width: "min(960px, 100%)",
@@ -119,7 +120,13 @@ export default function ListingDetailClient({ params }: PageProps) {
         <Link href={returnTo} style={{ color: "var(--accent-primary)", fontSize: "var(--text-sm)" }}>
           ← Back to results
         </Link>
-        <Button type="button" variant="secondary" onClick={() => void toggleFavorite()} data-testid="detail-favorite">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => void toggleFavorite()}
+          aria-label={favorited ? "Remove from favorites" : "Add to favorites"}
+          data-testid="detail-favorite"
+        >
           {favorited ? "♥ Favorited" : "♡ Add to favorites"}
         </Button>
       </div>
@@ -130,7 +137,14 @@ export default function ListingDetailClient({ params }: PageProps) {
             {images.map((src, index) => (
               <CarouselItem key={`${listing.id}-${index}`}>
                 <div style={{ position: "relative", width: "100%", height: 360, borderRadius: 16, overflow: "hidden" }}>
-                  <Image src={src} alt={`${listing.title} ${index + 1}`} fill style={{ objectFit: "cover" }} />
+                  <Image
+                    src={src}
+                    alt={`${listing.title} ${index + 1}`}
+                    fill
+                    priority={index === 0}
+                    sizes="(max-width: 768px) 100vw, 960px"
+                    style={{ objectFit: "cover" }}
+                  />
                 </div>
               </CarouselItem>
             ))}

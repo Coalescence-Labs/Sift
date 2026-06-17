@@ -77,6 +77,39 @@ select {
   font: inherit;
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  z-index: 100;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--accent-primary);
+  color: var(--base);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.skip-link:focus-visible {
+  left: var(--space-sm);
+  top: var(--space-sm);
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
 @media (max-width: 768px) {
   body {
     line-height: 1.35;

@@ -38,9 +38,22 @@ export function BrowseSortControls({
   originErrorMessage,
 }: BrowseSortControlsProps) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const selectedLabel = BROWSE_SORT_OPTIONS.find((o) => o.value === sort)?.label ?? "Recommended";
+  const selectedIndex = Math.max(
+    0,
+    BROWSE_SORT_OPTIONS.findIndex((option) => option.value === sort),
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync listbox focus to current sort on open
+    setActiveIndex(selectedIndex);
+    optionRefs.current[selectedIndex]?.focus();
+  }, [open, selectedIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,6 +67,59 @@ export function BrowseSortControls({
     window.addEventListener("pointerdown", handlePointerDown);
     return () => window.removeEventListener("pointerdown", handlePointerDown);
   }, [open]);
+
+  function selectOption(index: number): void {
+    const option = BROWSE_SORT_OPTIONS[index];
+    if (!option) return;
+    onSortChange(option.value);
+    setOpen(false);
+  }
+
+  function handleListboxKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+    if (!open) return;
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = Math.min(BROWSE_SORT_OPTIONS.length - 1, activeIndex + 1);
+      setActiveIndex(next);
+      optionRefs.current[next]?.focus();
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = Math.max(0, activeIndex - 1);
+      setActiveIndex(next);
+      optionRefs.current[next]?.focus();
+      return;
+    }
+
+    if (event.key === "Home") {
+      event.preventDefault();
+      setActiveIndex(0);
+      optionRefs.current[0]?.focus();
+      return;
+    }
+
+    if (event.key === "End") {
+      event.preventDefault();
+      const last = BROWSE_SORT_OPTIONS.length - 1;
+      setActiveIndex(last);
+      optionRefs.current[last]?.focus();
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectOption(activeIndex);
+    }
+  }
 
   return (
     <div
@@ -182,6 +248,9 @@ export function BrowseSortControls({
           <div
             role="listbox"
             aria-label="Sort results"
+            aria-activedescendant={`sort-option-${BROWSE_SORT_OPTIONS[activeIndex]?.value}`}
+            tabIndex={-1}
+            onKeyDown={handleListboxKeyDown}
             style={{
               position: "absolute",
               right: 0,
@@ -201,18 +270,20 @@ export function BrowseSortControls({
               boxShadow: "0 -4px 20px color-mix(in srgb, var(--base) 40%, transparent)",
             }}
           >
-            {BROWSE_SORT_OPTIONS.map((option) => {
+            {BROWSE_SORT_OPTIONS.map((option, index) => {
               const selected = sort === option.value;
               return (
                 <button
                   key={option.value}
+                  id={`sort-option-${option.value}`}
+                  ref={(el) => {
+                    optionRefs.current[index] = el;
+                  }}
                   type="button"
                   role="option"
                   aria-selected={selected}
-                  onClick={() => {
-                    onSortChange(option.value);
-                    setOpen(false);
-                  }}
+                  tabIndex={index === activeIndex ? 0 : -1}
+                  onClick={() => selectOption(index)}
                   style={{
                     borderRadius: 6,
                     border: selected ? "1px solid var(--accent-primary)" : "1px solid var(--surface-raised)",
