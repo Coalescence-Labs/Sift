@@ -33,7 +33,7 @@ export class MockAdapter implements ListingSourceAdapter {
   getCapabilities(): AdapterCapabilities {
     return {
       supportsQuery: true,
-      supportsReplication: false,
+      supportsReplication: true,
       supportsMetadata: false,
       supportsFieldRules: false,
       supportsMediaUrls: false,

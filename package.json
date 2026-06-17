@@ -14,12 +14,27 @@
     "start": "bun run start:web",
     "start:web": "bun --filter @sift/web start",
     "lint": "bun --filter @sift/web lint",
-    "typecheck": "bun --filter '*' typecheck"
+    "typecheck": "bun --filter '*' typecheck",
+    "db:up": "docker compose up -d postgres",
+    "db:migrate": "bun --filter @sift/db db:migrate",
+    "db:seed": "bun run scripts/seed.ts",
+    "db:setup": "bun run db:migrate && bun run db:seed",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "typescript": "^6.0.2"
+    "@electric-sql/pglite": "^0.5.3",
+    "@playwright/test": "^1.55.0",
+    "@testing-library/react": "^16.3.0",
+    "@vitest/coverage-v8": "^3.2.4",
+    "jsdom": "^26.1.0",
+    "typescript": "^6.0.2",
+    "vitest": "^3.2.4"
   },
   "dependencies": {
+    "@sift/data": "workspace:*",
+    "@sift/db": "workspace:*",
     "embla-carousel-react": "^8.6.0"
   }
 }

@@ -1,20 +1,32 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { validateLocationQueryInput } from "@sift/core";
 import type { Listing } from "@sift/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BrowseMapPanel } from "@/components/browse/BrowseMapPanel";
 import { BrowseSortControls } from "@/components/browse/BrowseSortControls";
+import { UserPanel } from "@/components/browse/UserPanel";
 import { ExpandableChoiceFilter } from "@/components/filters/ExpandableChoiceFilter";
+import { FilterChips, buildFilterParamsFromSearchParams } from "@/components/filters/FilterChips";
 import { RangeSliderFilter } from "@/components/filters/RangeSliderFilter";
 import { ListingCard } from "@/components/listing/ListingCard";
+import { CompareTray } from "@/components/listing/CompareTray";
 import { SmartSearchBar } from "@/components/search/SmartSearchBar";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { ListingCardSkeleton } from "@/components/ui/Skeleton";
+import { useCompareShortlist } from "@/hooks/useCompareShortlist";
 
 type ApiResponse = {
   count: number;
   listings: Listing[];
   error?: string;
+  parsedQuery?: {
+    neighborhoods: string[];
+    confidence: number;
+    unrecognizedTokens: string[];
+  };
 };
 
 type LayoutMode = "list" | "map";
@@ -47,7 +59,6 @@ const PRICE_STEP = 50;
 const SQFT_MIN_BOUND = 200;
 const SQFT_MAX_BOUND = 5000;
 const SQFT_STEP = 25;
-
 const DEFAULT_ORIGIN_QUERY = "San Francisco, CA";
 
 function getParam(searchParams: URLSearchParams, key: string): string {
@@ -58,6 +69,7 @@ function BrowsePageClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const [queryDraft, setQueryDraft] = useState(searchParams.get("q") ?? "");
   const [openFilterKey, setOpenFilterKey] = useState<string | null>(null);
@@ -67,6 +79,12 @@ function BrowsePageClient() {
   const [highlightedListingId, setHighlightedListingId] = useState<string | null>(null);
   const [originDraftQuery, setOriginDraftQuery] = useState("");
   const [originErrorMessage, setOriginErrorMessage] = useState<string | null>(null);
+  const [parsedNeighborhoods, setParsedNeighborhoods] = useState<string[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const { ids: compareIds, toggle: toggleCompare, remove: removeCompare, isInCompare, canAddMore, clear: clearCompare } =
+    useCompareShortlist();
+
+  const returnTo = `${pathname}?${searchParams.toString()}`;
 
   const filterState = useMemo(
     () => ({
@@ -81,36 +99,41 @@ function BrowsePageClient() {
       layout: (getParam(searchParams, "layout") === "map" ? "map" : "list") as LayoutMode,
       sort: getParam(searchParams, "sort") || "recommended",
       originQuery: getParam(searchParams, "originQuery"),
+      favoritesOnly: getParam(searchParams, "favoritesOnly") === "1",
     }),
     [searchParams],
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync URL query into local draft
     setQueryDraft(filterState.query);
   }, [filterState.query]);
 
   useEffect(() => {
     if (filterState.sort !== "distance") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync distance origin from URL
     setOriginDraftQuery(filterState.originQuery || DEFAULT_ORIGIN_QUERY);
     setOriginErrorMessage(null);
   }, [filterState.sort, filterState.originQuery]);
 
-  function replaceParams(updates: Record<string, string>): void {
-    const next = new URLSearchParams(searchParams.toString());
-    for (const [key, value] of Object.entries(updates)) {
-      if (value === "") next.delete(key);
-      else next.set(key, value);
-    }
-    if (next.get("layout") === "list") next.delete("layout");
+  const replaceParams = useCallback(
+    (updates: Record<string, string>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === "") next.delete(key);
+        else next.set(key, value);
+      }
+      if (next.get("layout") === "list") next.delete("layout");
 
-    const nextQuery = next.toString();
-    const currentQuery = searchParams.toString();
-    if (nextQuery === currentQuery) return;
+      const nextQuery = next.toString();
+      const currentQuery = searchParams.toString();
+      if (nextQuery === currentQuery) return;
 
-    router.replace(`${pathname}${nextQuery ? `?${nextQuery}` : ""}`, { scroll: false });
-  }
+      router.replace(`${pathname}${nextQuery ? `?${nextQuery}` : ""}`, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
 
-  /** Drop redundant `sort=recommended` and unused origin params from the URL. */
   useEffect(() => {
     if (searchParams.get("sort") !== "recommended") return;
     const next = new URLSearchParams(searchParams.toString());
@@ -126,8 +149,17 @@ function BrowsePageClient() {
       replaceParams({ q: queryDraft });
     }, 300);
     return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryDraft]);
+  }, [queryDraft, replaceParams]);
+
+  useEffect(() => {
+    async function loadFavorites() {
+      const res = await fetch("/api/favorites");
+      if (!res.ok) return;
+      const data = (await res.json()) as { listingIds: string[] };
+      setFavoriteIds(new Set(data.listingIds));
+    }
+    void loadFavorites();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -146,10 +178,9 @@ function BrowsePageClient() {
       if (filterState.maxSqft) params.set("maxSqft", filterState.maxSqft);
       if (filterState.laundryOption) params.set("laundryOption", filterState.laundryOption);
       if (filterState.sort !== "recommended") params.set("sort", filterState.sort);
-      if (filterState.sort === "distance") {
-        if (filterState.originQuery) params.set("originQuery", filterState.originQuery);
+      if (filterState.sort === "distance" && filterState.originQuery) {
+        params.set("originQuery", filterState.originQuery);
       }
-      params.set("userId", "demo-user");
 
       const response = await fetch(`/api/listings?${params.toString()}`, { signal: controller.signal });
       const data = (await response.json()) as ApiResponse;
@@ -161,18 +192,31 @@ function BrowsePageClient() {
         return;
       }
 
-      setListings(data.listings ?? []);
+      let results = data.listings ?? [];
+      if (filterState.favoritesOnly) {
+        results = results.filter((l) => favoriteIds.has(l.id));
+      }
+
+      setParsedNeighborhoods(data.parsedQuery?.neighborhoods ?? []);
+      setListings(results);
       setLoading(false);
     }
 
     void loadListings();
     return () => controller.abort();
-  }, [filterState]);
+  }, [filterState, favoriteIds]);
 
   useEffect(() => {
     if (highlightedListingId && listings.some((listing) => listing.id === highlightedListingId)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- default highlight to first result
     setHighlightedListingId(listings[0]?.id ?? null);
   }, [highlightedListingId, listings]);
+
+  useEffect(() => {
+    if (!highlightedListingId) return;
+    const el = cardRefs.current.get(highlightedListingId);
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [highlightedListingId]);
 
   function isOpen(key: string): boolean {
     return openFilterKey === key;
@@ -212,8 +256,16 @@ function BrowsePageClient() {
     replaceParams({ sort: value, originQuery: "" });
   }
 
+  function removeFilterChip(key: string): void {
+    if (key.startsWith("hood:")) return;
+    replaceParams({ [key]: "" });
+  }
+
   return (
-    <main style={{ width: "100%", padding: "var(--space-md)", display: "grid", gap: "var(--space-md)" }}>
+    <main
+      data-testid="browse-page"
+      style={{ width: "100%", padding: "var(--space-md)", display: "grid", gap: "var(--space-md)" }}
+    >
       <section
         style={{
           position: "sticky",
@@ -234,22 +286,32 @@ function BrowsePageClient() {
             paddingBottom: filterState.sort === "distance" ? 58 : 24,
           }}
         >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-sm)" }}>
-            <SmartSearchBar
-              value={queryDraft}
-              onChange={setQueryDraft}
-              onSubmit={(value) => {
-                setQueryDraft(value);
-                replaceParams({ q: value });
-              }}
-            />
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "var(--space-sm)",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <SmartSearchBar
+                value={queryDraft}
+                onChange={setQueryDraft}
+                onSubmit={(value) => {
+                  setQueryDraft(value);
+                  replaceParams({ q: value });
+                }}
+              />
+            </div>
+            <UserPanel />
             <div
               style={{
                 display: "inline-flex",
                 border: "1px solid var(--surface-raised)",
                 borderRadius: 999,
                 overflow: "hidden",
-                alignSelf: "start",
               }}
             >
               {(["list", "map"] as const).map((mode) => {
@@ -258,6 +320,7 @@ function BrowsePageClient() {
                   <button
                     key={mode}
                     type="button"
+                    data-testid={`layout-${mode}`}
                     onClick={() => replaceParams({ layout: mode })}
                     style={{
                       border: "none",
@@ -266,7 +329,6 @@ function BrowsePageClient() {
                       padding: "6px 10px",
                       cursor: "pointer",
                       fontSize: "var(--text-xs)",
-                      userSelect: "none",
                     }}
                   >
                     {mode === "list" ? "List" : "Map + List"}
@@ -276,12 +338,19 @@ function BrowsePageClient() {
             </div>
           </div>
 
+          <FilterChips
+            params={buildFilterParamsFromSearchParams(searchParams)}
+            parsedNeighborhoods={parsedNeighborhoods}
+            onRemove={removeFilterChip}
+          />
+
           <div
             style={{
               display: "grid",
               gap: "var(--space-xs)",
               gridTemplateColumns: "repeat(auto-fit, minmax(100px, 140px))",
               justifyContent: "start",
+              overflowX: "auto",
               paddingRight: "clamp(88px, 22vw, 168px)",
             }}
           >
@@ -337,14 +406,7 @@ function BrowsePageClient() {
             />
           </div>
 
-          <div
-            style={{
-              position: "absolute",
-              right: 0,
-              bottom: 0,
-              zIndex: 25,
-            }}
-          >
+          <div style={{ position: "absolute", right: 0, bottom: 0, zIndex: 25 }}>
             <BrowseSortControls
               sort={filterState.sort}
               onSortChange={onSortChange}
@@ -360,23 +422,24 @@ function BrowsePageClient() {
         </div>
       </section>
 
+      <div aria-live="polite" style={{ color: "var(--text-secondary)", fontSize: "var(--text-sm)" }}>
+        {loading ? "Loading..." : `${listings.length} home${listings.length === 1 ? "" : "s"}`}
+      </div>
+
       <section
         style={{
           display: "grid",
           gap: "var(--space-md)",
           gridTemplateColumns: filterState.layout === "map" ? "1.1fr 1fr" : "1fr",
-          transition: "grid-template-columns 220ms ease",
           alignItems: "start",
         }}
       >
         {filterState.layout === "map" ? (
-          <div style={{ opacity: 1, transition: "opacity 220ms ease" }}>
-            <BrowseMapPanel
-              listings={listings}
-              highlightedListingId={highlightedListingId}
-              onSelectListing={setHighlightedListingId}
-            />
-          </div>
+          <BrowseMapPanel
+            listings={listings}
+            highlightedListingId={highlightedListingId}
+            onSelectListing={setHighlightedListingId}
+          />
         ) : null}
 
         <div
@@ -385,37 +448,58 @@ function BrowsePageClient() {
             gap: "var(--space-md)",
             maxHeight: filterState.layout === "map" ? "calc(100vh - 160px)" : "none",
             overflowY: filterState.layout === "map" ? "auto" : "visible",
-            paddingRight: filterState.layout === "map" ? "var(--space-xs)" : 0,
           }}
         >
-          {loading ? <p style={{ color: "var(--text-secondary)" }}>Loading listings...</p> : null}
-          {!loading && errorMessage ? <p style={{ color: "var(--accent-alert)" }}>{errorMessage}</p> : null}
-          {!loading && listings.length === 0 ? (
-            <p style={{ color: "var(--text-secondary)" }}>No listings matched your filters yet.</p>
+          {loading ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-md)", justifyContent: "center" }}>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <ListingCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : null}
+          {!loading && errorMessage ? <ErrorState message={errorMessage} /> : null}
+          {!loading && !errorMessage && listings.length === 0 ? (
+            <EmptyState
+              title="No listings matched your filters"
+              description="Try broadening your price range or removing a filter."
+            />
           ) : null}
           <div
             style={{
               display: "flex",
               flexWrap: "wrap",
               justifyContent: "center",
-              alignContent: "flex-start",
               gap: "var(--space-md)",
             }}
           >
-            {listings.map((listing) => (
-              <div
-                key={listing.id}
-                style={{
-                  padding: "var(--space-xs)",
-                  borderRadius: 16,
-                }}
-              >
-                <ListingCard listing={listing} />
-              </div>
-            ))}
+            {!loading
+              ? listings.map((listing, listingIndex) => (
+                  <div
+                    key={listing.id}
+                    ref={(el) => {
+                      if (el) cardRefs.current.set(listing.id, el);
+                      else cardRefs.current.delete(listing.id);
+                    }}
+                    style={{ padding: "var(--space-xs)", borderRadius: 16 }}
+                  >
+                    <ListingCard
+                      listing={listing}
+                      highlighted={highlightedListingId === listing.id}
+                      returnTo={returnTo}
+                      onSelect={() => setHighlightedListingId(listing.id)}
+                      imagePriority={listingIndex < 2}
+                      inCompare={isInCompare(listing.id)}
+                      onToggleCompare={toggleCompare}
+                      compareDisabled={!isInCompare(listing.id) && !canAddMore}
+                    />
+                  </div>
+                ))
+              : null}
           </div>
         </div>
       </section>
+
+      <CompareTray ids={compareIds} onRemove={removeCompare} onClear={clearCompare} />
     </main>
   );
 }
