@@ -1,4 +1,4 @@
-import { queryToFilters, InMemoryMastraStore, rankWithMemory } from "@sift/ai";
+import { parseQuery, rankWithMemory, learnFromSearch, mergeQueryFilters } from "@sift/ai";
 import {
   filterListings,
   listingQuerySchema,
@@ -6,13 +6,13 @@ import {
   sortListingsByMode,
   validateLocationQueryWithTiming,
 } from "@sift/core";
-import { MockAdapter, ListingsProvider } from "@sift/data";
-import { incrementMetric, logInfo } from "@sift/observability";
+import { incrementMetric, logInfo, startTimer } from "@sift/observability";
 import { NextRequest, NextResponse } from "next/server";
+import { applyTimingHeaders, listingsCacheControl } from "@/lib/apiHelpers";
 import { geocodeWithGoogleMaps, guessOriginFromListings } from "@/lib/locationOrigin";
+import { getListingsRepo, getMemoryStore, initDb, isDbAvailable, getListingsFromProvider } from "@/lib/db";
+import { getOrCreateUserId } from "@/lib/session";
 
-const memoryStore = new InMemoryMastraStore();
-const provider = new ListingsProvider([new MockAdapter()]);
 const DEFAULT_ORIGIN = { latitude: 37.7749, longitude: -122.4194 };
 
 function getOptionalParam(params: URLSearchParams, key: string): string | undefined {
@@ -22,55 +22,79 @@ function getOptionalParam(params: URLSearchParams, key: string): string | undefi
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const params = request.nextUrl.searchParams;
-  const userId = params.get("userId") ?? "guest";
-  const freeText = getOptionalParam(params, "q") ?? "";
-  const nlp = queryToFilters(freeText);
+  const end = startTimer();
+  const respond = (response: NextResponse) => applyTimingHeaders(response, "api.listings", end());
 
-  const parsed = listingQuerySchema.safeParse({
+  await initDb();
+  const params = request.nextUrl.searchParams;
+  const userId = (await getUserIdFromRequest(request)) ?? (await getOrCreateUserId());
+  const freeText = getOptionalParam(params, "q") ?? "";
+  const parsedQuery = parseQuery(freeText);
+  const nlp = parsedQuery.filters;
+
+  const urlFilters = {
     q: freeText || undefined,
-    minPrice: getOptionalParam(params, "minPrice") ?? nlp.minPrice,
-    maxPrice: getOptionalParam(params, "maxPrice") ?? nlp.maxPrice,
-    minBeds: getOptionalParam(params, "minBeds") ?? nlp.minBeds,
+    minPrice: getOptionalParam(params, "minPrice"),
+    maxPrice: getOptionalParam(params, "maxPrice"),
+    minBeds: getOptionalParam(params, "minBeds"),
     maxBeds: getOptionalParam(params, "maxBeds"),
-    minBaths: getOptionalParam(params, "minBaths") ?? nlp.minBaths,
+    minBaths: getOptionalParam(params, "minBaths"),
     maxBaths: getOptionalParam(params, "maxBaths"),
     minSqft: getOptionalParam(params, "minSqft"),
     maxSqft: getOptionalParam(params, "maxSqft"),
     laundryOption: getOptionalParam(params, "laundryOption"),
-    flooringType: getOptionalParam(params, "flooringType") ?? nlp.flooringType,
-    lightingLevel: getOptionalParam(params, "lightingLevel") ?? nlp.lightingLevel,
+    flooringType: getOptionalParam(params, "flooringType"),
+    lightingLevel: getOptionalParam(params, "lightingLevel"),
     sort: getOptionalParam(params, "sort"),
     originLat: getOptionalParam(params, "originLat"),
     originLng: getOptionalParam(params, "originLng"),
     originQuery: getOptionalParam(params, "originQuery"),
-  });
+  };
+
+  const mergedFilters = mergeQueryFilters(
+    Object.fromEntries(
+      Object.entries(urlFilters).filter(([, v]) => v !== undefined),
+    ) as Record<string, string>,
+    nlp as Record<string, string | number | undefined>,
+  );
+
+  const parsed = listingQuerySchema.safeParse(mergedFilters);
 
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid query parameters", details: parsed.error.flatten() },
-      { status: 400 },
+    logInfo("api.listings.invalid_query", { issues: parsed.error.flatten() });
+    return respond(
+      NextResponse.json(
+        { error: "Invalid query parameters", details: parsed.error.flatten() },
+        { status: 400 },
+      ),
     );
   }
 
   incrementMetric("api.listings.request");
 
-  const ctx = { requestId: crypto.randomUUID(), nowIso: new Date().toISOString(), userId };
-  const listings = await provider.getListingsForApi(
-    {
-      q: parsed.data.q,
-      minPrice: parsed.data.minPrice,
-      maxPrice: parsed.data.maxPrice,
-      minBeds: parsed.data.minBeds,
-      minBaths: parsed.data.minBaths,
-      minSqft: parsed.data.minSqft,
-      maxSqft: parsed.data.maxSqft,
-      laundryOption: parsed.data.laundryOption,
-    },
-    ctx,
-  );
+  const memoryStore = getMemoryStore();
+  const excludeFlooring = (nlp as { excludeFlooringType?: string }).excludeFlooringType;
 
-  const memory = await memoryStore.get(userId);
+  const listings = isDbAvailable()
+    ? await getListingsRepo().search({
+        q: parsed.data.q,
+        minPrice: parsed.data.minPrice,
+        maxPrice: parsed.data.maxPrice,
+        minBeds: parsed.data.minBeds,
+        maxBeds: parsed.data.maxBeds,
+        minBaths: parsed.data.minBaths,
+        maxBaths: parsed.data.maxBaths,
+        minSqft: parsed.data.minSqft,
+        maxSqft: parsed.data.maxSqft,
+        laundryOption: parsed.data.laundryOption,
+        flooringType: parsed.data.flooringType,
+        excludeFlooringType: excludeFlooring,
+        lightingLevel: parsed.data.lightingLevel,
+        neighborhoods: parsedQuery.neighborhoods.length ? parsedQuery.neighborhoods : undefined,
+      })
+    : await getListingsFromProvider();
+
+  const memory = isDbAvailable() ? await memoryStore.get(userId) : null;
   const filtered = filterListings(listings, parsed.data);
   const ranked = rankWithMemory(rankListings(filtered), memory);
   const sortMode = parsed.data.sort;
@@ -82,12 +106,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     } else if (parsed.data.originQuery) {
       const validation = validateLocationQueryWithTiming(parsed.data.originQuery, 150);
       if (!validation.ok) {
-        return NextResponse.json(
-          {
-            error: "Invalid distance location input",
-            details: { originQuery: validation.error, validationMs: validation.elapsedMs },
-          },
-          { status: 400 },
+        return respond(
+          NextResponse.json(
+            {
+              error: "Invalid distance location input",
+              details: { originQuery: validation.error, validationMs: validation.elapsedMs },
+            },
+            { status: 400 },
+          ),
         );
       }
 
@@ -103,26 +129,44 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const ordered =
     sortMode === "recommended" ? ranked : sortListingsByMode(ranked, sortMode, origin);
 
-  await memoryStore.upsert({
+  const updatedMemory = learnFromSearch(
+    memory,
     userId,
-    lastQuery: freeText || undefined,
-    preferredNeighborhoods: memory?.preferredNeighborhoods ?? [],
-    preferredFlooring: memory?.preferredFlooring ?? [],
-    maxBudgetHint: parsed.data.maxPrice ?? memory?.maxBudgetHint,
-    updatedAt: new Date().toISOString(),
-  });
+    parsedQuery,
+    freeText,
+    parsed.data.maxPrice,
+  );
+  if (isDbAvailable()) {
+    await memoryStore.upsert(updatedMemory);
+  }
 
+  const durationMs = end();
   logInfo("api.listings.response", {
     userId,
     query: parsed.data,
     count: ordered.length,
     sort: sortMode,
-    adapters: provider.getAdapterIds(),
+    durationMs,
   });
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     filtersApplied: parsed.data,
+    parsedQuery: {
+      neighborhoods: parsedQuery.neighborhoods,
+      confidence: parsedQuery.confidence,
+      unrecognizedTokens: parsedQuery.unrecognizedTokens,
+      extractedFilters: parsedQuery.filters,
+    },
     count: ordered.length,
     listings: ordered,
   });
+  response.headers.set("Cache-Control", listingsCacheControl(sortMode));
+  return applyTimingHeaders(response, "api.listings", durationMs);
+}
+
+async function getUserIdFromRequest(request: NextRequest): Promise<string | null> {
+  const header = request.headers.get("cookie");
+  if (!header) return null;
+  const match = header.match(/sift_uid=([^;]+)/);
+  return match?.[1] ?? null;
 }

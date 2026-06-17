@@ -9,9 +9,11 @@
   },
   "dependencies": {
     "@sift/data": "workspace:*",
+    "@sift/db": "workspace:*",
     "@sift/observability": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^20",
     "typescript": "^5.9.3"
   }
 }
