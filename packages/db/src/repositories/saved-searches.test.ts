@@ -1,13 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
-  closeDb,
   DbListingsRepository,
   FavoritesRepository,
   SavedSearchesRepository,
 } from "@sift/db";
 import type { Listing } from "@sift/core";
-
-process.env.DATABASE_URL = "pglite://memory";
 
 const listing: Listing = {
   id: "saved-test-1",
@@ -29,10 +26,6 @@ describe("SavedSearchesRepository", () => {
 
   beforeAll(async () => {
     await listings.upsertMany([listing]);
-  });
-
-  afterAll(async () => {
-    await closeDb();
   });
 
   it("creates, lists, and removes saved searches", async () => {

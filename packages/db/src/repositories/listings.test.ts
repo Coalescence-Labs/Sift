@@ -1,8 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeDb, DbListingsRepository, FavoritesRepository, PostgresMastraStore } from "@sift/db";
+import { beforeAll, describe, expect, it } from "vitest";
+import { DbListingsRepository, FavoritesRepository, PostgresMastraStore } from "@sift/db";
 import type { Listing } from "@sift/core";
-
-process.env.DATABASE_URL = "pglite://memory";
 
 const sampleListing: Listing = {
   id: "db-test-1",
@@ -29,10 +27,6 @@ describe("DbListingsRepository", () => {
 
   beforeAll(async () => {
     await repo.upsertMany([sampleListing]);
-  });
-
-  afterAll(async () => {
-    await closeDb();
   });
 
   it("finds listing by id", async () => {

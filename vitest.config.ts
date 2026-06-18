@@ -10,6 +10,8 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    setupFiles: ["./vitest.setup.ts"],
+    fileParallelism: false,
     include: ["packages/**/*.test.ts", "apps/**/*.test.ts", "apps/**/*.test.tsx"],
     environmentMatchGlobs: [["apps/web/**", "jsdom"]],
     coverage: {

@@ -23,6 +23,13 @@ function isBunRuntime(): boolean {
   return typeof process !== "undefined" && "bun" in (process.versions ?? {});
 }
 
+function canUsePglite(): boolean {
+  if (isBunRuntime()) return true;
+  // Vitest workers run in Node even when invoked via `bun run test`
+  if (process.env.VITEST) return true;
+  return false;
+}
+
 function isPgliteUrl(url: string): boolean {
   return url.startsWith("pglite:");
 }
@@ -38,7 +45,7 @@ async function initDbInternal(): Promise<DbInstance> {
   const url = getDatabaseUrl();
 
   if (isPgliteUrl(url)) {
-    if (!isBunRuntime()) {
+    if (!canUsePglite()) {
       throw new Error("PGlite is only supported in Bun scripts and tests");
     }
     pglite = new PGlite();
